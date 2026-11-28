@@ -35,7 +35,12 @@ def load_local_env():
 
 load_local_env()
 
-_env_secret = os.getenv("AEROPRICE_JWT_SECRET", "").strip()
+_env_secret = (
+    os.getenv("FARELENS_JWT_SECRET")
+    or os.getenv("AEROPRICE_JWT_SECRET")
+    or os.getenv("JWT_SECRET")
+    or ""
+).strip()
 # Ephemeral cryptographically random fallback prevents known hardcoded secret forgery
 JWT_SECRET = _env_secret if len(_env_secret) >= 24 else secrets.token_hex(32)
 JWT_EXPIRY_SECONDS = 60 * 60 * 24  # 24 hours

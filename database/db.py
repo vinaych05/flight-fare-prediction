@@ -6,12 +6,19 @@ Driver: PyMongo
 
 import os
 import re
+import json
+import hashlib
 from types import SimpleNamespace
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from pymongo import MongoClient, ReturnDocument, DESCENDING, ASCENDING
 from pymongo.errors import DuplicateKeyError
 from backend.security import load_local_env
+
+try:
+    import certifi
+except ImportError:
+    certifi = None
 
 load_local_env()
 
@@ -23,11 +30,20 @@ if not MONGODB_URI:
         "MONGODB_URI environment variable is missing. Configure .env locally or Vercel Environment Variables."
     )
 
-client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
+_client_kwargs: Dict[str, Any] = {
+    "serverSelectionTimeoutMS": 8000,
+    "connectTimeoutMS": 8000,
+    "socketTimeoutMS": 15000,
+}
+_uri_lower = MONGODB_URI.lower()
+if certifi is not None and ("mongodb+srv://" in _uri_lower or "tls=true" in _uri_lower or "ssl=true" in _uri_lower):
+    _client_kwargs["tlsCAFile"] = certifi.where()
+
+client = MongoClient(MONGODB_URI, **_client_kwargs)
 db = client[MONGODB_DB]
 
-# Verify Atlas connectivity on startup
-client.admin.command("ping")
+# Verify Atlas connectivity on startup (check counters once cleanly without extra ping round-trip)
+_seed_marker = db.counters.find_one({"_id": "__schema_seeded_v2__"})
 active_db_type = "MongoDB Atlas (Cloud Live)"
 
 CITY_TO_CODE = {
@@ -70,6 +86,9 @@ def _fmt_dt(dt_val: Any) -> str:
 
 def seed_master_data():
     """Idempotently ensures master collections, unique indexes, and demo accounts exist in flight_fare_db."""
+    if _seed_marker and db.users.find_one({}, {"_id": 1}) is not None:
+        return
+
     from backend.security import hash_password
 
     db.airports_master.create_index([("airport_code", ASCENDING)], unique=True)
@@ -154,11 +173,24 @@ def seed_master_data():
             except DuplicateKeyError:
                 pass
 
+    db.counters.update_one(
+        {"_id": "__schema_seeded_v2__"},
+        {"$set": {"seeded_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+
 
 def sync_benchmarks_to_db(metrics_dict: Dict[str, Any], feature_count: int = 166):
     """Upserts ML benchmark metrics into the MongoDB model_benchmarks collection."""
     if not metrics_dict:
         return
+    sig = hashlib.sha256(
+        json.dumps({"metrics": metrics_dict, "features": feature_count}, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+    existing = db.counters.find_one({"_id": "__benchmarks_sig__"})
+    if existing and existing.get("sig") == sig and db.model_benchmarks.find_one({}, {"_id": 1}) is not None:
+        return
+
     for model_name, vals in metrics_dict.items():
         db.model_benchmarks.update_one(
             {"model_name": model_name},
@@ -177,6 +209,11 @@ def sync_benchmarks_to_db(metrics_dict: Dict[str, Any], feature_count: int = 166
             },
             upsert=True,
         )
+    db.counters.update_one(
+        {"_id": "__benchmarks_sig__"},
+        {"$set": {"sig": sig, "updated_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
 
 
 # ---- User & Auth CRUD ----

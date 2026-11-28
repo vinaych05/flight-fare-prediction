@@ -6,6 +6,7 @@ Covers ML Pipeline, 3NF DB CRUD, JWT Auth & RBAC, Batch Intelligence, and API Va
 import os
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 import joblib
 import pandas as pd
 
@@ -17,6 +18,9 @@ from fastapi.testclient import TestClient
 from backend.main import app
 
 client = TestClient(app)
+IST_TODAY = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+FUTURE_DATE_1 = (IST_TODAY + timedelta(days=7)).isoformat()
+FUTURE_DATE_2 = (IST_TODAY + timedelta(days=11)).isoformat()
 
 
 def test_model_and_eda_artifacts_exist():
@@ -55,6 +59,9 @@ def test_health_catalog_analytics_db_status():
     assert h.status_code == 200
     assert h.json()["status"] == "healthy"
     assert h.json()["features_loaded"] >= 160
+    h_api = client.get("/api/health")
+    assert h_api.status_code == 200
+    assert h_api.json()["status"] == "healthy"
 
     c = client.get("/api/catalog")
     assert c.status_code == 200
@@ -78,7 +85,7 @@ def test_api_predict_and_tree_band():
         "airline": "IndiGo",
         "source": "Banglore",
         "destination": "Delhi",
-        "journey_date": "2026-12-04",
+        "journey_date": FUTURE_DATE_1,
         "dep_time": "10:00",
         "arrival_time": "12:50",
         "total_stops": 0,
@@ -104,19 +111,63 @@ def test_api_predict_and_tree_band():
     db.flight_predictions.delete_one({"id": data["prediction_id"]})
 
 
-def test_identical_origin_destination_rejected():
-    payload = {
+def test_identical_origin_destination_and_past_dates_rejected():
+    for src, dst in [("Delhi", "Delhi"), ("Delhi", "New Delhi")]:
+        resp = client.post("/api/predict", json={
+            "airline": "IndiGo",
+            "source": src,
+            "destination": dst,
+            "journey_date": FUTURE_DATE_1,
+            "dep_time": "10:00",
+            "arrival_time": "12:50",
+            "total_stops": 0,
+        })
+        assert resp.status_code == 400
+        assert "identical" in resp.json()["detail"].lower()
+
+    past_payload = {
         "airline": "IndiGo",
-        "source": "Delhi",
+        "source": "Banglore",
         "destination": "Delhi",
-        "journey_date": "2026-12-04",
+        "journey_date": "2025-02-28",
         "dep_time": "10:00",
         "arrival_time": "12:50",
         "total_stops": 0,
     }
-    resp = client.post("/api/predict", json=payload)
-    assert resp.status_code == 400
-    assert "identical" in resp.json()["detail"].lower()
+    assert client.post("/api/predict", json=past_payload).status_code == 422
+    assert client.post("/api/compare-dates", json=past_payload).status_code == 422
+    assert client.post("/api/compare-airlines", json=past_payload).status_code == 422
+    assert client.post("/api/compare-windows", json=past_payload).status_code == 422
+
+    # Reverse symmetric corridor check (Cochin -> Delhi and Hyderabad -> Mumbai)
+    for s_city, d_city, expected_src_code in [("Cochin", "Delhi", "COK"), ("Hyderabad", "Mumbai", "HYD")]:
+        rev = client.post("/api/predict", json={
+            "airline": "IndiGo",
+            "source": s_city,
+            "destination": d_city,
+            "journey_date": FUTURE_DATE_1,
+            "dep_time": "08:30",
+            "arrival_time": "14:00",
+            "total_stops": 1,
+            "save_history": False,
+        })
+        assert rev.status_code == 200
+        rev_details = rev.json()["flight_details"]
+        assert rev_details["route"].startswith(expected_src_code)
+        assert expected_src_code not in rev_details["transit_hubs"]
+        assert CITY_CODE_MAP[d_city] not in rev_details["transit_hubs"]
+
+
+CITY_CODE_MAP = {
+    "Banglore": "BLR",
+    "Delhi": "DEL",
+    "New Delhi": "DEL",
+    "Kolkata": "CCU",
+    "Chennai": "MAA",
+    "Mumbai": "BOM",
+    "Cochin": "COK",
+    "Hyderabad": "HYD",
+}
 
 
 def test_multistop_duration_guardrail_and_three_hubs():
@@ -124,7 +175,7 @@ def test_multistop_duration_guardrail_and_three_hubs():
         "airline": "Air India",
         "source": "Delhi",
         "destination": "Cochin",
-        "journey_date": "2026-12-05",
+        "journey_date": FUTURE_DATE_1,
         "dep_time": "08:30",
         "arrival_time": "08:35",  # unrealistically short -> guardrail expands it
         "total_stops": 3,
@@ -145,7 +196,7 @@ def test_batch_date_and_airline_comparators():
         "airline": "Vistara",
         "source": "Delhi",
         "destination": "Cochin",
-        "journey_date": "2026-12-10",
+        "journey_date": FUTURE_DATE_1,
         "dep_time": "08:30",
         "arrival_time": "11:45",
         "total_stops": 1,
@@ -153,6 +204,11 @@ def test_batch_date_and_airline_comparators():
     d_resp = client.post("/api/compare-dates", json=payload)
     assert d_resp.status_code == 200
     assert len(d_resp.json()["days"]) == 7
+
+    today_str = IST_TODAY.isoformat()
+    today_flex = client.post("/api/compare-dates", json={**payload, "journey_date": today_str})
+    assert today_flex.status_code == 200
+    assert all(day["date"] >= today_str for day in today_flex.json()["days"])
 
     a_resp = client.post("/api/compare-airlines", json=payload)
     assert a_resp.status_code == 200
@@ -194,7 +250,7 @@ def test_auth_rbac_and_full_crud_lifecycle():
         "airline": "SpiceJet",
         "source": "Mumbai",
         "destination": "Hyderabad",
-        "journey_date": "2026-12-15",
+        "journey_date": FUTURE_DATE_2,
         "dep_time": "06:00",
         "arrival_time": "07:25",
         "total_stops": 0,
@@ -213,7 +269,7 @@ def test_auth_rbac_and_full_crud_lifecycle():
         "airline": "SpiceJet",
         "source": "Mumbai",
         "destination": "Hyderabad",
-        "journey_date": "2026-12-15",
+        "journey_date": FUTURE_DATE_2,
         "estimated_fare": pred.json()["predicted_fare"],
         "target_fare": 3500.0,
     })
@@ -263,7 +319,7 @@ def test_security_validation_guards():
         "airline": "RogueInjectedAirline",
         "source": "Delhi",
         "destination": "Cochin",
-        "journey_date": "2026-12-04",
+        "journey_date": FUTURE_DATE_1,
         "dep_time": "10:00",
         "arrival_time": "12:50",
         "total_stops": 0,
@@ -274,7 +330,7 @@ def test_security_validation_guards():
         "airline": "IndiGo",
         "source": "Atlantis",
         "destination": "Cochin",
-        "journey_date": "2026-12-04",
+        "journey_date": FUTURE_DATE_1,
         "dep_time": "10:00",
         "arrival_time": "12:50",
         "total_stops": 0,
