@@ -1,7 +1,11 @@
 .git
+.env
+.env.*
+.vercel
 __pycache__
 *.pyc
 .pytest_cache
 data/*.xlsx
+data/*.csv
 database/flight_fare.db
 *.exe

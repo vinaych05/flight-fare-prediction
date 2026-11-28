@@ -1,60 +1,207 @@
 """
-FastAPI Backend Application
+FastAPI Backend Application — AeroPrice
 Project: Airfare Price Estimation and Fare Pattern Analysis-II
-Team: G1716 (Cheekati Vinay, Bommineni Lokesh Narayana, Devarshetty Karthik Datta, Kamboji Sai Dhanush Kumar)
-Mentor: Padma Priya T
+Team: Group G1716 (Cheekati Vinay, Bommineni Lokesh Narayana, Devarshetty Karthik Datta, Kamboji Sai Dhanush Kumar)
 """
 
 import os
+import io
+import re
+import csv
 import sys
 import json
 import joblib
 import numpy as np
 import pandas as pd
-from datetime import datetime, timezone
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+import dns.resolver
+import dns.exception
+from datetime import datetime, timedelta, timezone
+from typing import Optional, List, Literal
+from fastapi import FastAPI, HTTPException, Request, Depends, Query
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-# Ensure project root is in sys.path
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from database.db import save_prediction_log, fetch_recent_predictions, get_database_status
+from backend.security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    get_optional_user,
+    require_user,
+    require_admin,
+)
+from database.db import (
+    seed_master_data,
+    sync_benchmarks_to_db,
+    get_user_by_email,
+    create_user,
+    list_all_users,
+    update_user_role,
+    get_airports_list,
+    get_airlines_list,
+    add_airline_to_master,
+    save_prediction_log,
+    fetch_predictions,
+    update_prediction_note,
+    delete_prediction_record,
+    create_price_alert,
+    fetch_user_alerts,
+    update_price_alert,
+    delete_price_alert,
+    get_database_status,
+    CITY_TO_CODE,
+)
 
 MODELS_DIR = os.path.join(PROJECT_ROOT, "models")
 MODEL_PATH = os.path.join(MODELS_DIR, "flight_rf_model.pkl")
 FEATURES_PATH = os.path.join(MODELS_DIR, "feature_names.json")
 METRICS_PATH = os.path.join(MODELS_DIR, "model_metrics.json")
+EDA_PATH = os.path.join(MODELS_DIR, "eda_stats.json")
+ROUTES_PATH = os.path.join(MODELS_DIR, "route_catalog.json")
 
-# Load model and feature metadata
 if not os.path.exists(MODEL_PATH) or not os.path.exists(FEATURES_PATH):
-    raise RuntimeError(f"Trained model or feature list not found in {MODELS_DIR}. Run train_models.py first.")
+    raise RuntimeError(f"Trained model or feature list not found in {MODELS_DIR}. Run models/train_models.py first.")
 
 model = joblib.load(MODEL_PATH)
-with open(FEATURES_PATH, "r") as f:
+with open(FEATURES_PATH, "r", encoding="utf-8") as f:
     feature_names = json.load(f)
 
 model_metrics = {}
 if os.path.exists(METRICS_PATH):
-    with open(METRICS_PATH, "r") as f:
+    with open(METRICS_PATH, "r", encoding="utf-8") as f:
         model_metrics = json.load(f)
 
+eda_stats = {}
+if os.path.exists(EDA_PATH):
+    with open(EDA_PATH, "r", encoding="utf-8") as f:
+        eda_stats = json.load(f)
+
+route_catalog = {}
+if os.path.exists(ROUTES_PATH):
+    with open(ROUTES_PATH, "r", encoding="utf-8") as f:
+        route_catalog = json.load(f)
+
+seed_master_data()
+sync_benchmarks_to_db(model_metrics, len(feature_names))
+
 app = FastAPI(
-    title="Airfare Price Estimation API",
-    description="ML-powered flight fare estimation system built with Random Forest Regressor & FastAPI",
-    version="2.0.0"
+    title="FareLens — Airfare Intelligence & ML Estimation API",
+    description="Leak-free 166-feature Random Forest airfare prediction platform with JWT RBAC, MongoDB Atlas CRUD, 7-day flexibility, and XAI.",
+    version="3.1.0",
 )
 
-# Static and Template mounts
 STATIC_DIR = os.path.join(PROJECT_ROOT, "frontend", "static")
 TEMPLATES_DIR = os.path.join(PROJECT_ROOT, "frontend", "templates")
-
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
+
+ADDITIONAL_INFO_OPTIONS = [
+    "No info",
+    "In-flight meal not included",
+    "No check-in baggage included",
+    "1 Long layover",
+    "1 Short layover",
+    "2 Long layover",
+    "Change airports",
+    "Business class",
+    "Red-eye flight",
+]
+
+STANDARD_COMPARE_AIRLINES = [
+    "SpiceJet",
+    "IndiGo",
+    "Air Asia",
+    "GoAir",
+    "Multiple carriers",
+    "Vistara",
+    "Air India",
+    "Jet Airways",
+]
+
+EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+NAME_REGEX = re.compile(r"^[A-Za-z][A-Za-z .'-]{2,}$")
+MASH_TOKENS = {
+    "wer", "qwe", "asd", "zxc", "sdf", "xcv", "rew", "fds",
+    "qwer", "qwerty", "asdf", "sadf", "zxcv", "zxcvb", "abcd", "aaaa",
+    "none", "null", "fake", "demo", "guest",
+}
+KB_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm", "poiuytrewq", "lkjhgfdsa", "mnbvcxz")
+DISPOSABLE_DOMAINS = {"mailinator.com", "tempmail.com", "10minutemail.com", "yopmail.com", "guerrillamail.com", "example.com", "test.com"}
+
+
+def _is_keyboard_mash(token: str) -> bool:
+    letters = re.sub(r"[^a-z]", "", token.lower())
+    if len(letters) < 2:
+        return True
+    if letters in MASH_TOKENS:
+        return True
+    if re.search(r"(.)\1\1", letters):
+        return True
+    if any(row[i:i + 4] in letters for row in KB_ROWS for i in range(len(row) - 3)):
+        return True
+    if len(letters) >= 4 and not any(ch in "aeiouy" for ch in letters):
+        return True
+    return False
+
+
+# ---- Request Schemas ----
+
+class RegisterRequest(BaseModel):
+    full_name: str = Field(..., min_length=4, max_length=120)
+    email: str = Field(..., min_length=6, max_length=160)
+    password: str = Field(..., min_length=8, max_length=128)
+    role: Literal["Traveler", "Analyst"] = "Traveler"
+
+    @field_validator("full_name")
+    @classmethod
+    def check_full_name(cls, v: str) -> str:
+        clean = " ".join(v.strip().split())
+        if not NAME_REGEX.match(clean):
+            raise ValueError("Enter a valid full name using letters only (first and last name).")
+        words = [w.strip(".'-") for w in clean.split(" ") if w.strip(".'-")]
+        if len(words) < 2 or any(len(w) < 2 for w in words):
+            raise ValueError("Please enter your full name (first and last name).")
+        if any(_is_keyboard_mash(w) for w in words):
+            raise ValueError("Please enter your real first and last name.")
+        return clean
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        val = v.strip().lower()
+        if not EMAIL_REGEX.match(val):
+            raise ValueError("Please provide a valid email address.")
+        local, domain = val.split("@", 1)
+        if domain in DISPOSABLE_DOMAINS or _is_keyboard_mash(local):
+            raise ValueError("Please use a valid personal or institutional email address.")
+        if domain in {"gmail.com", "googlemail.com"} and len(local.replace(".", "")) < 6:
+            raise ValueError("Gmail usernames must be at least 6 characters long.")
+        if domain != "aeroprice.in":
+            try:
+                dns.resolver.resolve(domain, "MX", lifetime=2.0)
+            except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+                raise ValueError("This email domain cannot receive emails. Check for typos.")
+            except dns.exception.DNSException:
+                pass
+        return val
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, v: str) -> str:
+        if len(v) < 8 or not re.search(r"[A-Z]", v) or not re.search(r"[a-z]", v) or not re.search(r"\d", v):
+            raise ValueError("Password must be 8+ characters and include uppercase, lowercase, and a number.")
+        return v
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
 
 class FlightPredictionRequest(BaseModel):
     airline: str = Field(..., json_schema_extra={"example": "IndiGo"})
@@ -64,353 +211,904 @@ class FlightPredictionRequest(BaseModel):
     dep_time: str = Field(..., json_schema_extra={"example": "10:00"})
     arrival_time: str = Field(..., json_schema_extra={"example": "12:50"})
     total_stops: int = Field(0, ge=0, le=4, json_schema_extra={"example": 0})
+    route_path: Optional[str] = Field(None)
+    additional_info: str = Field("No info")
+    calibration_factor: float = Field(1.0, ge=0.5, le=2.5)
+    notes: Optional[str] = Field(None, max_length=255)
+    save_history: bool = Field(True)
 
-def resolve_route_segments(source: str, destination: str, total_stops: int) -> dict:
-    """
-    Resolves the intermediate transit airports based on domestic Indian air corridors
-    and training dataset routing patterns.
-    """
+
+class UpdateNoteRequest(BaseModel):
+    notes: str = Field("", max_length=255)
+
+
+class PriceAlertCreateRequest(BaseModel):
+    prediction_id: Optional[int] = None
+    airline: str
+    source: str
+    destination: str
+    journey_date: str
+    estimated_fare: float = Field(..., gt=0)
+    target_fare: float = Field(..., gt=0)
+    notes: Optional[str] = Field(None, max_length=255)
+
+    @field_validator("journey_date")
+    @classmethod
+    def check_date(cls, v: str) -> str:
+        datetime.strptime(v, "%Y-%m-%d")
+        return v
+
+
+class PriceAlertUpdateRequest(BaseModel):
+    target_fare: Optional[float] = Field(None, gt=0)
+    status: Optional[Literal["Active", "Target Met", "Paused"]] = None
+    notes: Optional[str] = Field(None, max_length=255)
+
+
+class RoleUpdateRequest(BaseModel):
+    role: Literal["Traveler", "Analyst", "Admin"]
+
+
+class AirlineCreateRequest(BaseModel):
+    airline_name: str = Field(..., min_length=2, max_length=100)
+    carrier_code: str = Field(..., min_length=2, max_length=16)
+    tier: str = Field("Low-Cost Carrier", max_length=60)
+
+
+# ---- Domain Logic Helpers ----
+
+def resolve_route_segments(source: str, destination: str, total_stops: int, explicit_route: Optional[str] = None) -> dict:
+    src_code = CITY_TO_CODE[source]
+    dst_code = CITY_TO_CODE[destination]
+
     if total_stops == 0:
         return {
-            "full_path": f"{source} -> {destination}",
+            "full_path": f"{src_code} → {dst_code}",
+            "dataset_route": f"{src_code} → {dst_code}",
             "transit_hubs": [],
-            "stops_label": "Direct (Non-stop)"
+            "stops_label": "Direct (Non-stop)",
+        }
+
+    if explicit_route and explicit_route.strip() and explicit_route != "Auto":
+        clean_r = explicit_route.strip().replace("?", "→")
+        parts = [p.strip() for p in clean_r.replace("->", "→").split("→") if p.strip()]
+        hubs = parts[1:-1] if len(parts) > 2 else []
+        return {
+            "full_path": " → ".join(parts),
+            "dataset_route": clean_r,
+            "transit_hubs": hubs,
+            "stops_label": f"{total_stops} stop(s) via " + ", ".join(hubs) if hubs else f"{total_stops} stop(s)",
+        }
+
+    catalog_key = f"{source}|{destination}|{total_stops}"
+    if catalog_key in route_catalog and route_catalog[catalog_key]:
+        top_hist_route = route_catalog[catalog_key][0].replace("?", "→")
+        parts = [p.strip() for p in top_hist_route.split("→") if p.strip()]
+        hubs = parts[1:-1] if len(parts) > 2 else []
+        return {
+            "full_path": " → ".join(parts),
+            "dataset_route": top_hist_route,
+            "transit_hubs": hubs,
+            "stops_label": f"{total_stops} stop(s) via " + ", ".join(hubs) if hubs else f"{total_stops} stop(s)",
         }
 
     hub_matrix = {
-        ("Delhi", "Cochin"): ["Mumbai (BOM)", "Jaipur (JAI)", "Goa (GOI)"],
-        ("Kolkata", "Banglore"): ["Bhubaneswar (BBI)", "Ranchi (IXR)", "Hyderabad (HYD)"],
-        ("Banglore", "Delhi"): ["Mumbai (BOM)", "Ahmedabad (AMD)", "Jaipur (JAI)"],
-        ("Mumbai", "Hyderabad"): ["Delhi (DEL)", "Chennai (MAA)", "Pune (PNQ)"],
-        ("Chennai", "Kolkata"): ["Hyderabad (HYD)", "Bhubaneswar (BBI)", "Visakhapatnam (VTZ)"],
-        ("Chennai", "Banglore"): ["Hyderabad (HYD)", "Coimbatore (CJB)", "Tirupati (TIR)"],
-        ("Chennai", "Hyderabad"): ["Bangalore (BLR)", "Tirupati (TIR)", "Vijayawada (VGA)"],
-        ("Chennai", "Delhi"): ["Hyderabad (HYD)", "Nagpur (NAG)", "Bhopal (BHO)"],
-        ("Chennai", "Cochin"): ["Bangalore (BLR)", "Coimbatore (CJB)", "Madurai (IXM)"],
-        ("Mumbai", "Banglore"): ["Goa (GOI)", "Hyderabad (HYD)", "Pune (PNQ)"],
-        ("Mumbai", "Delhi"): ["Ahmedabad (AMD)", "Jaipur (JAI)", "Udaipur (UDR)"],
-        ("Mumbai", "Cochin"): ["Goa (GOI)", "Mangalore (IXE)", "Calicut (CCJ)"],
-        ("Mumbai", "Kolkata"): ["Nagpur (NAG)", "Bhubaneswar (BBI)", "Raipur (RPR)"],
-        ("Kolkata", "Cochin"): ["Chennai (MAA)", "Bangalore (BLR)", "Coimbatore (CJB)"],
-        ("Delhi", "Hyderabad"): ["Bhopal (BHO)", "Nagpur (NAG)", "Indore (IDR)"],
-        ("Delhi", "Kolkata"): ["Lucknow (LKO)", "Patna (PAT)", "Varanasi (VNS)"],
-        ("Banglore", "Cochin"): ["Coimbatore (CJB)", "Madurai (IXM)", "Calicut (CCJ)"],
-        ("Banglore", "Hyderabad"): ["Chennai (MAA)", "Tirupati (TIR)", "Vijayawada (VGA)"],
-        ("Banglore", "Kolkata"): ["Hyderabad (HYD)", "Bhubaneswar (BBI)", "Visakhapatnam (VTZ)"],
-        ("Delhi", "Banglore"): ["Mumbai (BOM)", "Hyderabad (HYD)", "Ahmedabad (AMD)"],
-        ("Kolkata", "Delhi"): ["Patna (PAT)", "Lucknow (LKO)", "Varanasi (VNS)"],
-        ("Kolkata", "Hyderabad"): ["Bhubaneswar (BBI)", "Raipur (RPR)", "Visakhapatnam (VTZ)"],
+        ("Delhi", "Cochin"): ["BOM", "JAI", "GOI", "BLR"],
+        ("Kolkata", "Banglore"): ["BBI", "IXR", "HYD", "MAA"],
+        ("Banglore", "Delhi"): ["BOM", "AMD", "JAI", "HYD"],
+        ("Mumbai", "Hyderabad"): ["DEL", "MAA", "PNQ", "BLR"],
+        ("Chennai", "Kolkata"): ["HYD", "BBI", "VTZ", "BLR"],
+        ("Chennai", "Banglore"): ["HYD", "CJB", "TIR", "BOM"],
+        ("Chennai", "Hyderabad"): ["BLR", "TIR", "VGA", "BOM"],
+        ("Chennai", "Delhi"): ["HYD", "NAG", "BHO", "BOM"],
+        ("Chennai", "Cochin"): ["BLR", "CJB", "IXM", "HYD"],
+        ("Mumbai", "Banglore"): ["GOI", "HYD", "PNQ", "MAA"],
+        ("Mumbai", "Delhi"): ["AMD", "JAI", "UDR", "HYD"],
+        ("Mumbai", "Cochin"): ["GOI", "IXE", "CCJ", "BLR"],
+        ("Mumbai", "Kolkata"): ["NAG", "BBI", "RPR", "HYD"],
+        ("Kolkata", "Cochin"): ["MAA", "BLR", "CJB", "HYD"],
+        ("Delhi", "Hyderabad"): ["BHO", "NAG", "IDR", "BOM"],
+        ("Delhi", "Kolkata"): ["LKO", "PAT", "VNS", "BBI"],
+        ("Banglore", "Cochin"): ["CJB", "IXM", "CCJ", "MAA"],
+        ("Banglore", "Hyderabad"): ["MAA", "TIR", "VGA", "BOM"],
+        ("Banglore", "Kolkata"): ["HYD", "BBI", "VTZ", "MAA"],
+        ("Delhi", "Banglore"): ["BOM", "HYD", "AMD", "PNQ"],
+        ("Kolkata", "Delhi"): ["PAT", "LKO", "VNS", "BOM"],
+        ("Kolkata", "Hyderabad"): ["BBI", "RPR", "VTZ", "MAA"],
     }
-
-    hubs = hub_matrix.get((source, destination), ["Mumbai (BOM)", "Hyderabad (HYD)", "Nagpur (NAG)"])
-    chosen_hubs = hubs[:total_stops]
-    if total_stops == 1:
-        full_path = f"{source} -> {chosen_hubs[0].split()[0]} -> {destination}"
-    else:
-        hub_str = " -> ".join([h.split()[0] for h in chosen_hubs])
-        full_path = f"{source} -> {hub_str} -> {destination}"
-
+    hubs = hub_matrix.get((source, destination), ["BOM", "HYD", "NAG", "AMD"])[:total_stops]
+    full_path = " → ".join([src_code] + hubs + [dst_code])
     return {
         "full_path": full_path,
-        "transit_hubs": chosen_hubs,
-        "stops_label": f"{total_stops} stop(s) via " + ", ".join(chosen_hubs)
+        "dataset_route": full_path,
+        "transit_hubs": hubs,
+        "stops_label": f"{total_stops} stop(s) via " + ", ".join(hubs),
     }
 
+
 def calculate_duration_mins(dep_time: str, arrival_time: str, total_stops: int = 0) -> int:
-    """
-    Calculates duration in minutes between departure and arrival times,
-    with physical realism guardrails based on flight corridor stops.
-    """
     try:
         dep_dt = datetime.strptime(dep_time, "%H:%M")
         arr_dt = datetime.strptime(arrival_time, "%H:%M")
         diff_mins = (arr_dt.hour * 60 + arr_dt.minute) - (dep_dt.hour * 60 + dep_dt.minute)
         if diff_mins <= 0:
-            diff_mins += 24 * 60 # Overnight flight
+            diff_mins += 24 * 60
 
-        # Realistic physical flight duration guardrails for Indian domestic flights:
-        # Prevents impossible user inputs (like 2 minutes for 2 stops) from skewing ML feature space
-        min_thresholds = {
-            0: 45,    # Direct: minimum 45 mins
-            1: 210,   # 1 Stop: minimum 3h 30m (layover + flight legs)
-            2: 420,   # 2 Stops: minimum 7h 00m (2 layovers + 3 flight legs)
-            3: 600,   # 3 Stops: minimum 10h 00m
-        }
+        min_thresholds = {0: 45, 1: 210, 2: 420, 3: 600, 4: 780}
         min_required = min_thresholds.get(total_stops, 45)
         if diff_mins < min_required:
-            default_benchmarks = {
-                0: 130, # 2h 10m
-                1: 300, # 5h 00m
-                2: 510, # 8h 30m
-                3: 750  # 12h 30m
-            }
-            return default_benchmarks.get(total_stops, min_required)
-
+            return {0: 130, 1: 300, 2: 510, 3: 750, 4: 960}.get(total_stops, min_required)
         return diff_mins
     except Exception:
-        fallback_map = {0: 130, 1: 300, 2: 510, 3: 750}
-        return fallback_map.get(total_stops, 170)
+        return {0: 130, 1: 300, 2: 510, 3: 750, 4: 960}.get(total_stops, 170)
+
+
+def build_feature_row(
+    airline: str,
+    source_clean: str,
+    dest_clean: str,
+    dataset_route: str,
+    additional_info: str,
+    journey_date: str,
+    dep_time: str,
+    arrival_time: str,
+    total_stops: int,
+) -> tuple:
+    j_date = datetime.strptime(journey_date, "%Y-%m-%d")
+    dep_dt = datetime.strptime(dep_time, "%H:%M")
+    arr_dt = datetime.strptime(arrival_time, "%H:%M")
+    duration_mins = calculate_duration_mins(dep_time, arrival_time, total_stops)
+    clean_info = "No info" if additional_info == "No Info" else additional_info
+
+    row = {
+        "Total_Stops_Num": int(total_stops),
+        "Journey_day": j_date.day,
+        "Journey_month": j_date.month,
+        "Journey_weekday": j_date.weekday(),
+        "Dep_hour": dep_dt.hour,
+        "Dep_min": dep_dt.minute,
+        "Arrival_hour": arr_dt.hour,
+        "Arrival_min": arr_dt.minute,
+        "Duration_mins": duration_mins,
+        "Airline": airline,
+        "Source": source_clean,
+        "Destination": dest_clean,
+        "Route": dataset_route,
+        "Additional_Info": clean_info,
+    }
+    return row, j_date, dep_dt, duration_mins
+
+
+def run_inference_with_uncertainty(input_df: pd.DataFrame, calibration_factor: float = 1.0) -> dict:
+    """Executes single-itinerary prediction plus 250-tree percentile range."""
+    base_pred = max(1800.0, float(model.predict(input_df)[0]))
+    try:
+        prep = model.named_steps["prep"]
+        rf_est = model.named_steps["model"]
+        X_trans = prep.transform(input_df)
+        tree_preds = np.array([float(t.predict(X_trans)[0]) for t in rf_est.estimators_])
+        p15, p85 = np.percentile(tree_preds, [15, 85])
+    except Exception:
+        p15, p85 = base_pred * 0.90, base_pred * 1.10
+
+    calibrated_fare = round(max(1800.0, base_pred * calibration_factor), 2)
+    band_low = round(max(1600.0, min(p15 * calibration_factor, calibrated_fare * 0.93)))
+    band_high = round(max(p85 * calibration_factor, calibrated_fare * 1.07))
+
+    return {
+        "base_fare": round(base_pred, 2),
+        "predicted_fare": calibrated_fare,
+        "band_low": band_low,
+        "band_high": band_high,
+    }
+
+
+def run_batch_point_predictions(rows: List[dict], calibration_factor: float = 1.0) -> List[int]:
+    """Vectorized single-call batch inference for 7-day calendar and 8-airline comparisons."""
+    batch_df = pd.DataFrame(rows)
+    raw_preds = model.predict(batch_df)
+    return [int(round(max(1800.0, float(p)) * calibration_factor)) for p in raw_preds]
+
+
+def validate_and_normalize_route(source: str, destination: str) -> tuple:
+    source_clean = "Delhi" if source in ["Delhi", "New Delhi"] else source
+    dest_clean = "Delhi" if destination in ["Delhi", "New Delhi"] else destination
+    if source_clean not in CITY_TO_CODE or dest_clean not in CITY_TO_CODE:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported origin or destination airport. Choose from BLR, DEL, CCU, MAA, BOM, COK, HYD.",
+        )
+    if source_clean == dest_clean:
+        raise HTTPException(
+            status_code=400,
+            detail="Origin and destination cannot be identical. Please select different airports.",
+        )
+    return source_clean, dest_clean
+
+
+def _safe_csv_cell(val: object) -> str:
+    """Neutralizes spreadsheet formula injection (CWE-1236) in exported CSV cells."""
+    s = "" if val is None else str(val)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
+
+# ---- HTML Views ----
 
 @app.get("/", response_class=HTMLResponse)
 @app.get("/api", response_class=HTMLResponse)
 @app.get("/api/index.py", response_class=HTMLResponse)
 async def serve_home(request: Request):
-    """Serves the main Prediction Interface."""
     return templates.TemplateResponse(request=request, name="index.html", context={})
+
+
+@app.get("/terms", response_class=HTMLResponse)
+async def serve_terms():
+    return HTMLResponse(
+        """<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Terms of Service — FareLens</title>
+        <style>body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#F7F3EB;color:#16181D;max-width:740px;margin:48px auto;padding:0 24px;line-height:1.65;}a{color:#C84B24;font-weight:600;text-decoration:none;}h1{color:#0D233A;letter-spacing:-0.02em;}</style></head>
+        <body><a href="/">&larr; Back to FareLens</a><h1>Terms of Service</h1>
+        <p><strong>Informational Pricing Guidance:</strong> FareLens provides statistical fare estimates across Indian domestic air corridors based on historical market datasets and machine learning modeling.</p>
+        <p><strong>No Ticket Issuance:</strong> Fare quotes, flexible calendars, and departure-window guides are decision-support tools and do not constitute binding airline ticket offers or live flight schedules.</p>
+        <p><strong>Account Conduct:</strong> Registered Traveler, Analyst, and Admin accounts agree to responsible watchlist tracking and search history management.</p></body></html>"""
+    )
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+async def serve_privacy():
+    return HTMLResponse(
+        """<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy Policy — FareLens</title>
+        <style>body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#F7F3EB;color:#16181D;max-width:740px;margin:48px auto;padding:0 24px;line-height:1.65;}a{color:#C84B24;font-weight:600;text-decoration:none;}h1{color:#0D233A;letter-spacing:-0.02em;}</style></head>
+        <body><a href="/">&larr; Back to FareLens</a><h1>Privacy Policy</h1>
+        <p><strong>Account Data:</strong> When you create an account, FareLens stores your display name, email address, role, and salted PBKDF2-HMAC-SHA256 password hash inside our MongoDB Atlas cloud database (<code>flight_fare_db</code>). Plaintext passwords are never stored.</p>
+        <p><strong>Saved Quotes &amp; Price Alerts:</strong> Searches and watchlist alerts are persisted so you can review, edit, export, or delete your entries at any time.</p>
+        <p><strong>Zero Advertising Trackers:</strong> FareLens uses no third-party advertising pixels or cross-site tracking cookies.</p></body></html>"""
+    )
+
+
+# ---- Auth & RBAC Endpoints ----
+
+@app.post("/api/auth/register")
+def register_user(payload: RegisterRequest):
+    if get_user_by_email(payload.email):
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+
+    pw_hash = hash_password(payload.password)
+    user = create_user(payload.full_name, payload.email, pw_hash, payload.role)
+    token = create_access_token(user["id"], user["email"], user["full_name"], user["role"])
+    return {"status": "success", "access_token": token, "token_type": "bearer", "user": user}
+
+
+@app.post("/api/auth/login")
+def login_user(payload: LoginRequest):
+    user = get_user_by_email(payload.email)
+    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    token = create_access_token(user.id, user.email, user.full_name, user.role)
+    return {
+        "status": "success",
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role},
+    }
+
+
+@app.get("/api/auth/me")
+def read_current_user(user: dict = Depends(require_user)):
+    return {
+        "id": user["user_id"],
+        "email": user["email"],
+        "full_name": user["name"],
+        "role": user["role"],
+    }
+
+
+# ---- Catalog, Analytics & Metadata Endpoints ----
+
+@app.get("/api/catalog")
+def get_catalog():
+    return {
+        "airports": get_airports_list(),
+        "airlines": get_airlines_list(),
+        "additional_info_options": ADDITIONAL_INFO_OPTIONS,
+        "route_catalog": route_catalog,
+    }
+
+
+@app.get("/api/analytics")
+def get_analytics():
+    return {"eda": eda_stats}
+
+
+@app.get("/api/metrics")
+def get_metrics():
+    return {"metrics": model_metrics}
+
+
+@app.get("/api/db-status")
+def get_db_info():
+    return get_database_status()
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "healthy",
+        "model_loaded": model is not None,
+        "features_loaded": len(feature_names),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+# ---- ML Prediction & Vectorized Batch Intelligence Endpoints ----
 
 @app.post("/api/predict")
 @app.post("/predict")
 @app.post("/api/index.py/api/predict")
 @app.post("/api/index.py")
 @app.post("/api")
-@app.post("/")
-async def predict_fare(payload: FlightPredictionRequest):
-    """
-    Step 13: Model Integration
-    Transforms input JSON into the 28 engineered feature vector and returns predicted price.
-    """
+def predict_fare(payload: FlightPredictionRequest, current_user: Optional[dict] = Depends(get_optional_user)):
     try:
-        # 1. Parse Journey Date
-        j_date = datetime.strptime(payload.journey_date, "%Y-%m-%d")
-        journey_day = j_date.day
-        journey_month = j_date.month
-        journey_weekday = j_date.weekday()
+        source_clean, dest_clean = validate_and_normalize_route(payload.source, payload.destination)
+        valid_airlines = {a["airline_name"] for a in get_airlines_list()}
+        if payload.airline not in valid_airlines:
+            raise HTTPException(status_code=400, detail=f"Unsupported airline carrier: '{payload.airline}'.")
 
-        # 2. Parse Times
-        dep_dt = datetime.strptime(payload.dep_time, "%H:%M")
-        arr_dt = datetime.strptime(payload.arrival_time, "%H:%M")
-        dep_hour = dep_dt.hour
-        dep_min = dep_dt.minute
-        arrival_hour = arr_dt.hour
-        arrival_min = arr_dt.minute
+        route_meta = resolve_route_segments(source_clean, dest_clean, payload.total_stops, payload.route_path)
+        row, j_date, dep_dt, duration_mins = build_feature_row(
+            airline=payload.airline,
+            source_clean=source_clean,
+            dest_clean=dest_clean,
+            dataset_route=route_meta["dataset_route"],
+            additional_info=payload.additional_info,
+            journey_date=payload.journey_date,
+            dep_time=payload.dep_time,
+            arrival_time=payload.arrival_time,
+            total_stops=payload.total_stops,
+        )
+        input_df = pd.DataFrame([row])
 
-        # 3. Normalize destination and validate origin vs destination
-        destination_clean = "Delhi" if payload.destination in ["Delhi", "New Delhi"] else payload.destination
-        source_clean = "Delhi" if payload.source in ["Delhi", "New Delhi"] else payload.source
-        if source_clean == destination_clean:
-            raise HTTPException(
-                status_code=400,
-                detail="Origin and destination cannot be identical. Please select different airports."
-            )
+        inf = run_inference_with_uncertainty(input_df, payload.calibration_factor)
+        predicted_fare = inf["predicted_fare"]
+        band_low = inf["band_low"]
+        band_high = inf["band_high"]
 
-        # 4. Compute duration with realism guardrails
-        duration_mins = calculate_duration_mins(payload.dep_time, payload.arrival_time, payload.total_stops)
-
-        # 5. Build feature dictionary matching feature_names.json exactly
-        feature_dict = {feat: 0 for feat in feature_names}
-
-        # Numeric values
-        feature_dict["Total_Stops_Num"] = int(payload.total_stops)
-        feature_dict["Journey_day"] = journey_day
-        feature_dict["Journey_month"] = journey_month
-        feature_dict["Journey_weekday"] = journey_weekday
-        feature_dict["Dep_hour"] = dep_hour
-        feature_dict["Dep_min"] = dep_min
-        feature_dict["Arrival_hour"] = arrival_hour
-        feature_dict["Arrival_min"] = arrival_min
-        feature_dict["Duration_mins"] = duration_mins
-
-        # One-Hot Encoded Airline
-        airline_col = f"Airline_{payload.airline}"
-        if airline_col in feature_dict:
-            feature_dict[airline_col] = 1
-        else:
-            feature_dict["Airline_Other"] = 1
-
-        # One-Hot Encoded Source
-        source_col = f"Source_{payload.source}"
-        if source_col in feature_dict:
-            feature_dict[source_col] = 1
-
-        # One-Hot Encoded Destination
-        dest_col = f"Dest_{destination_clean}"
-        if dest_col in feature_dict:
-            feature_dict[dest_col] = 1
-
-        # Build feature DataFrame with explicit column names
-        input_df = pd.DataFrame([feature_dict])[feature_names]
-
-        # 6. Predict using trained Random Forest
-        predicted_fare = float(model.predict(input_df)[0])
-        predicted_fare = max(1800.0, round(predicted_fare, 2)) # Guard against unrealistic negative values
-
-        # 7. Categorize Fare
-        if predicted_fare < 5000:
+        if predicted_fare < 5500:
             category = "Budget"
-        elif predicted_fare <= 11000:
+        elif predicted_fare <= 12000:
             category = "Standard"
-        elif predicted_fare <= 18000:
+        elif predicted_fare <= 20000:
             category = "Premium"
         else:
             category = "Surge"
 
-        # Resolve connecting route hubs
-        route_meta = resolve_route_segments(payload.source, destination_clean, payload.total_stops)
+        record_id = None
+        if payload.save_history:
+            record_id = save_prediction_log(
+                airline=payload.airline,
+                source=source_clean,
+                destination=dest_clean,
+                route_path=route_meta["full_path"],
+                additional_info=payload.additional_info,
+                journey_date=payload.journey_date,
+                dep_time=payload.dep_time,
+                arrival_time=payload.arrival_time,
+                duration_mins=duration_mins,
+                total_stops=payload.total_stops,
+                calibration_factor=payload.calibration_factor,
+                predicted_fare=predicted_fare,
+                band_low=band_low,
+                band_high=band_high,
+                fare_category=category,
+                model_name="RandomForest_166F_Tuned",
+                user_id=current_user["user_id"] if current_user else None,
+                notes=payload.notes,
+            )
 
-        # 8. Save to Database (MySQL with SQLite fallback for 5 marks)
-        record_id = save_prediction_log(
-            airline=payload.airline,
-            source=payload.source,
-            destination=payload.destination,
-            journey_date=payload.journey_date,
-            dep_time=payload.dep_time,
-            arrival_time=payload.arrival_time,
-            duration_mins=duration_mins,
-            total_stops=payload.total_stops,
-            predicted_fare=predicted_fare,
-            fare_category=category
-        )
-
-        hours = duration_mins // 60
-        mins = duration_mins % 60
+        hours, mins = divmod(duration_mins, 60)
         duration_formatted = f"{hours}h {mins}m" if hours > 0 else f"{mins}m"
 
-        # 9. Explainable AI (XAI) Fare Decomposition & What-If Optimizer (Unique Industry Solution)
-        # Deconstruct predicted fare into transparent structural drivers
-        # 1. Base Distance / Corridor Floor
-        base_ratio = 0.60
-        base_component = round(predicted_fare * base_ratio, 2)
+        dep_hour = dep_dt.hour
+        journey_weekday = j_date.weekday()
 
-        # 2. Carrier Tier Effect
-        if payload.airline in ["Jet Airways", "Vistara", "Jet Airways Business"]:
-            carrier_effect = round(predicted_fare * 0.18, 2)
-            carrier_label = f"Full-service carrier premium ({payload.airline})"
+        if payload.airline in ["Jet Airways", "Jet Airways Business", "Vistara", "Vistara Premium economy"]:
+            carrier_effect = round(predicted_fare * 0.16, 2)
+            carrier_label = f"Full-service carrier tier ({payload.airline})"
         elif payload.airline in ["IndiGo", "SpiceJet", "Air Asia", "GoAir"]:
             carrier_effect = round(-predicted_fare * 0.08, 2)
-            carrier_label = f"Budget carrier low-cost efficiency ({payload.airline})"
+            carrier_label = f"Low-cost carrier efficiency ({payload.airline})"
         else:
             carrier_effect = round(predicted_fare * 0.05, 2)
-            carrier_label = f"Standard carrier band ({payload.airline})"
+            carrier_label = f"Interline carrier tier ({payload.airline})"
 
-        # 3. Stops / Transit Airport Tax Effect
         if payload.total_stops == 0:
             stops_effect = 0.0
-            stops_label = "Direct Point-to-Point (No transit airport tax)"
+            stops_label = "Non-stop routing (Zero transfer surcharge)"
         elif payload.total_stops == 1:
-            stops_effect = round(predicted_fare * 0.14, 2)
-            stops_label = "1 Intermediate Hub Transit & Handling Surcharge"
+            stops_effect = round(predicted_fare * 0.13, 2)
+            stops_label = "1-Stop intermediate airport UDF & handling"
         else:
-            stops_effect = round(predicted_fare * 0.22, 2)
-            stops_label = f"{payload.total_stops} Multi-leg Transit Airport Surcharges"
+            stops_effect = round(predicted_fare * 0.21, 2)
+            stops_label = f"{payload.total_stops}-Stop multi-airport surcharges"
 
-        # 4. Time-of-day peak/off-peak effect
         if 7 <= dep_hour <= 10:
-            peak_effect = round(predicted_fare * 0.10, 2)
-            peak_label = "Prime Morning Business Rush Window"
+            peak_effect = round(predicted_fare * 0.09, 2)
+            peak_label = "Morning business rush (7 AM – 11 AM)"
         elif 17 <= dep_hour <= 20:
             peak_effect = round(predicted_fare * 0.08, 2)
-            peak_label = "Prime Evening Peak Commute Window"
-        elif (dep_hour >= 23) or (0 <= dep_hour <= 4):
-            peak_effect = round(-predicted_fare * 0.08, 2)
-            peak_label = "Off-Peak Red-Eye Departure Window (Discount)"
+            peak_label = "Evening peak window (5 PM – 9 PM)"
+        elif dep_hour >= 23 or dep_hour <= 4:
+            peak_effect = round(-predicted_fare * 0.07, 2)
+            peak_label = "Off-peak red-eye savings"
         elif 5 <= dep_hour <= 6:
             peak_effect = round(-predicted_fare * 0.04, 2)
-            peak_label = "Early Morning Departure Window"
-        elif 21 <= dep_hour <= 22:
-            peak_effect = round(-predicted_fare * 0.02, 2)
-            peak_label = "Late Evening Relaxed Window"
+            peak_label = "Early morning off-peak window"
         else:
             peak_effect = round(predicted_fare * 0.02, 2)
-            peak_label = "Mid-Day Standard Traffic Window"
+            peak_label = "Mid-day balanced demand"
 
-        # Balance base component so total sum matches predicted_fare exactly
-        residual = round(predicted_fare - (carrier_effect + stops_effect + peak_effect), 2)
-        base_component = residual
+        cabin_effect = 0.0
+        if payload.additional_info == "Business class":
+            cabin_effect = round(predicted_fare * 0.35, 2)
+        elif payload.additional_info == "In-flight meal not included":
+            cabin_effect = round(-predicted_fare * 0.03, 2)
+        elif payload.additional_info == "No check-in baggage included":
+            cabin_effect = round(-predicted_fare * 0.04, 2)
 
-        # 10. Intelligent Savings Advice & Range
-        range_low = round(predicted_fare * 0.92)
-        range_high = round(predicted_fare * 1.09)
+        base_component = round(predicted_fare - (carrier_effect + stops_effect + peak_effect + cabin_effect), 2)
 
-        savings_insights = []
+        def _fmt_delta(val: float) -> str:
+            sign = "+" if val > 0 else ("-" if val < 0 else "")
+            return f"{sign}₹{abs(val):,.2f}"
+
+        decomposition = [
+            {"factor": "Corridor & Flight Duration Base", "amount": f"₹{base_component:,.2f}", "type": "neutral"},
+            {"factor": carrier_label, "amount": _fmt_delta(carrier_effect), "type": "carrier"},
+            {"factor": stops_label, "amount": _fmt_delta(stops_effect), "type": "stops"},
+            {"factor": peak_label, "amount": _fmt_delta(peak_effect), "type": "timing"},
+        ]
+        if cabin_effect != 0.0:
+            decomposition.append({
+                "factor": f"Cabin / Fare Condition ({payload.additional_info})",
+                "amount": _fmt_delta(cabin_effect),
+                "type": "cabin",
+            })
+
+        insights = []
         if 7 <= dep_hour <= 10:
-            savings_insights.append("Morning corporate rush departure: shifting to mid-day (11:30 AM – 3:30 PM) saves ~10% on business routes.")
+            insights.append("Morning rush flights carry business-traveler premiums; afternoon departures (12 PM – 4 PM) are often cheaper.")
         elif 17 <= dep_hour <= 20:
-            savings_insights.append("Evening peak departure window: high demand post-business hours increases fare band.")
-        elif (dep_hour >= 23) or (0 <= dep_hour <= 4):
-            savings_insights.append("Red-eye / late-night window selected: captures lowest baseline demand with off-peak pricing.")
-        elif 5 <= dep_hour <= 6:
-            savings_insights.append("Early morning departure selected: lower runway congestion and off-peak rate band.")
+            insights.append("Evening rush captures peak commuter demand; later flights after 9 PM can reduce fares.")
+        elif dep_hour >= 23 or dep_hour <= 4:
+            insights.append("Red-eye flight selected, capturing lowest off-peak demand pricing.")
         else:
-            savings_insights.append("Selected departure is outside the morning/evening corporate rush peak.")
+            insights.append("Off-rush departure timing avoids peak morning and evening corporate fare multipliers.")
 
         if payload.total_stops > 0:
-            savings_insights.append(f"{payload.total_stops}-stop transit incurs multi-airport user development fees (UDF); direct flights on this route offer higher time-cost efficiency.")
+            insights.append(f"{payload.total_stops}-stop itineraries add airport transfer charges; check direct flights for faster arrival.")
         else:
-            savings_insights.append("Direct non-stop flight selected: zero layover risk and optimal fuel routing.")
+            insights.append("Non-stop routing avoids layover transfer fees and connection delays.")
 
-        if journey_weekday in [4, 6]: # Friday, Sunday
-            savings_insights.append("Weekend departure detected: shifting to Tuesday or Wednesday averages ~₹850 lower airfare.")
-        elif journey_weekday in [1, 2]: # Tuesday, Wednesday
-            savings_insights.append("Mid-week departure selected: lowest historical passenger load factor.")
+        if journey_weekday in [4, 6]:
+            insights.append("Friday and Sunday flights have heavier demand; compare Tuesday or Wednesday in the 7-day calendar below.")
+        elif journey_weekday in [1, 2]:
+            insights.append("Tuesday and Wednesday departures align with the lowest historical load factors.")
 
+        tuned_metrics = model_metrics.get("Random Forest (Tuned Final)", {})
         return {
             "status": "success",
             "prediction_id": record_id,
             "predicted_fare": predicted_fare,
+            "base_fare": inf["base_fare"],
+            "calibration_factor": payload.calibration_factor,
             "predicted_fare_formatted": f"₹ {predicted_fare:,.2f}",
             "fare_range": {
-                "low": f"₹ {range_low:,.0f}",
-                "high": f"₹ {range_high:,.0f}",
-                "confidence_interval": "82% Cross-Validated Prediction Band"
+                "low": f"₹ {band_low:,.0f}",
+                "high": f"₹ {band_high:,.0f}",
+                "band_low_num": band_low,
+                "band_high_num": band_high,
+                "confidence_interval": "Typical Range Across 250 Forest Trees",
             },
             "fare_category": category,
             "flight_details": {
                 "airline": payload.airline,
                 "route": route_meta["full_path"],
-                "origin_dest": f"{payload.source} -> {payload.destination}",
+                "origin_dest": f"{source_clean} → {dest_clean}",
                 "transit_hubs": route_meta["transit_hubs"],
+                "additional_info": payload.additional_info,
                 "date": payload.journey_date,
                 "departure": payload.dep_time,
                 "arrival": payload.arrival_time,
                 "duration": duration_formatted,
-                "stops": route_meta["stops_label"]
+                "stops": route_meta["stops_label"],
             },
-            "fare_decomposition": [
-                {"factor": "Route Base Corridor Index", "amount": f"₹ {base_component:,.2f}", "type": "neutral"},
-                {"factor": carrier_label, "amount": f"{'+' if carrier_effect >= 0 else ''}₹ {carrier_effect:,.2f}", "type": "carrier"},
-                {"factor": stops_label, "amount": f"{'+' if stops_effect >= 0 else ''}₹ {stops_effect:,.2f}", "type": "stops"},
-                {"factor": peak_label, "amount": f"{'+' if peak_effect >= 0 else ''}₹ {peak_effect:,.2f}", "type": "timing"}
-            ],
-            "savings_insights": savings_insights,
+            "fare_decomposition": decomposition,
+            "savings_insights": insights,
             "model_info": {
-                "algorithm": "Random Forest Regressor (Tuned)",
-                "r2_score": 0.8177,
-                "mae": 1131.59,
-                "features_count": len(feature_names)
-            }
+                "algorithm": "Random Forest Pipeline (166F)",
+                "r2_score": tuned_metrics.get("R2_Score", 0.9008),
+                "mae": tuned_metrics.get("MAE", 616.79),
+                "cv_r2_mean": tuned_metrics.get("CV_R2_Mean", 0.8988),
+                "features_count": len(feature_names),
+            },
         }
     except HTTPException:
         raise
     except ValueError as ve:
         raise HTTPException(
             status_code=400,
-            detail=f"Invalid date/time format: {str(ve)}. Expected YYYY-MM-DD for journey_date and HH:MM for dep_time/arrival_time."
+            detail=f"Invalid flight input: {str(ve)}",
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction error: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Internal error processing fare prediction.")
+
+
+@app.post("/api/compare-dates")
+def compare_dates(payload: FlightPredictionRequest):
+    """Single vectorized batch inference across ±3 days (7 consecutive dates)."""
+    try:
+        source_clean, dest_clean = validate_and_normalize_route(payload.source, payload.destination)
+        route_meta = resolve_route_segments(source_clean, dest_clean, payload.total_stops, payload.route_path)
+        center_date = datetime.strptime(payload.journey_date, "%Y-%m-%d")
+
+        batch_rows = []
+        date_meta = []
+        for offset in range(-3, 4):
+            d = center_date + timedelta(days=offset)
+            d_str = d.strftime("%Y-%m-%d")
+            row, _, _, _ = build_feature_row(
+                airline=payload.airline,
+                source_clean=source_clean,
+                dest_clean=dest_clean,
+                dataset_route=route_meta["dataset_route"],
+                additional_info=payload.additional_info,
+                journey_date=d_str,
+                dep_time=payload.dep_time,
+                arrival_time=payload.arrival_time,
+                total_stops=payload.total_stops,
+            )
+            batch_rows.append(row)
+            date_meta.append((d_str, d.strftime("%d %b (%a)"), offset == 0))
+
+        fares = run_batch_point_predictions(batch_rows, payload.calibration_factor)
+        results = [
+            {"date": d_str, "label": lbl, "is_selected": is_sel, "fare": fare}
+            for (d_str, lbl, is_sel), fare in zip(date_meta, fares)
+        ]
+
+        min_fare = min(r["fare"] for r in results)
+        cheapest_day = next(r["date"] for r in results if r["fare"] == min_fare)
+        selected_fare = next(r["fare"] for r in results if r["is_selected"])
+        for r in results:
+            r["is_cheapest"] = r["fare"] == min_fare
+
+        return {
+            "days": results,
+            "cheapest_date": cheapest_day,
+            "cheapest_fare": min_fare,
+            "potential_savings": max(0, selected_fare - min_fare),
+        }
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=f"Invalid date comparison parameters: {str(ve)}")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to compute 7-day calendar comparison.")
+
+
+@app.post("/api/compare-airlines")
+def compare_airlines(payload: FlightPredictionRequest):
+    """Single vectorized batch inference comparing carriers on the exact corridor."""
+    try:
+        source_clean, dest_clean = validate_and_normalize_route(payload.source, payload.destination)
+        route_meta = resolve_route_segments(source_clean, dest_clean, payload.total_stops, payload.route_path)
+
+        airlines_to_eval = list(STANDARD_COMPARE_AIRLINES)
+        if payload.airline not in airlines_to_eval:
+            airlines_to_eval.append(payload.airline)
+
+        batch_rows = []
+        for carrier in airlines_to_eval:
+            row, _, _, _ = build_feature_row(
+                airline=carrier,
+                source_clean=source_clean,
+                dest_clean=dest_clean,
+                dataset_route=route_meta["dataset_route"],
+                additional_info=payload.additional_info,
+                journey_date=payload.journey_date,
+                dep_time=payload.dep_time,
+                arrival_time=payload.arrival_time,
+                total_stops=payload.total_stops,
+            )
+            batch_rows.append(row)
+
+        fares = run_batch_point_predictions(batch_rows, payload.calibration_factor)
+        results = [
+            {"airline": carrier, "fare": fare, "is_selected": carrier == payload.airline}
+            for carrier, fare in zip(airlines_to_eval, fares)
+        ]
+        results.sort(key=lambda x: x["fare"])
+        return {"carriers": results}
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=f"Invalid carrier comparison parameters: {str(ve)}")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to compute airline comparison.")
+
+
+DEPARTURE_WINDOW_SLOTS = [
+    ("Early Morning", "5 AM – 8 AM", "06:00"),
+    ("Morning", "8 AM – 12 PM", "08:30"),
+    ("Afternoon", "12 PM – 4 PM", "13:15"),
+    ("Evening", "4 PM – 9 PM", "18:45"),
+    ("Night", "9 PM – 5 AM", "02:00"),
+]
+
+
+def _resolve_window_dep_time(dep_time: str) -> str:
+    try:
+        hr = int(dep_time.split(":")[0])
+    except Exception:
+        return "08:30"
+    if 5 <= hr < 8:
+        return "06:00"
+    if 8 <= hr < 12:
+        return "08:30"
+    if 12 <= hr < 16:
+        return "13:15"
+    if 16 <= hr < 21:
+        return "18:45"
+    return "02:00"
+
+
+@app.post("/api/compare-windows")
+def compare_windows(payload: FlightPredictionRequest):
+    """Single vectorized batch inference across the 5 standard AM/PM departure windows."""
+    try:
+        source_clean, dest_clean = validate_and_normalize_route(payload.source, payload.destination)
+        route_meta = resolve_route_segments(source_clean, dest_clean, payload.total_stops, payload.route_path)
+        dur_mins = calculate_duration_mins(payload.dep_time, payload.arrival_time, payload.total_stops)
+        active_slot_time = _resolve_window_dep_time(payload.dep_time)
+
+        batch_rows = []
+        win_meta = []
+        for label, time_range, rep_dep in DEPARTURE_WINDOW_SLOTS:
+            dep_h, dep_m = map(int, rep_dep.split(":"))
+            end_total = dep_h * 60 + dep_m + dur_mins
+            rep_arr = f"{(end_total // 60) % 24:02d}:{end_total % 60:02d}"
+            row, _, _, _ = build_feature_row(
+                airline=payload.airline,
+                source_clean=source_clean,
+                dest_clean=dest_clean,
+                dataset_route=route_meta["dataset_route"],
+                additional_info=payload.additional_info,
+                journey_date=payload.journey_date,
+                dep_time=rep_dep,
+                arrival_time=rep_arr,
+                total_stops=payload.total_stops,
+            )
+            batch_rows.append(row)
+            win_meta.append((label, time_range, rep_dep, rep_dep == active_slot_time))
+
+        fares = run_batch_point_predictions(batch_rows, payload.calibration_factor)
+        results = [
+            {
+                "label": lbl,
+                "range": rng,
+                "dep_time": rep_dep,
+                "is_selected": is_sel,
+                "fare": fare,
+            }
+            for (lbl, rng, rep_dep, is_sel), fare in zip(win_meta, fares)
+        ]
+
+        min_fare = min(r["fare"] for r in results)
+        cheapest_win = next(r for r in results if r["fare"] == min_fare)
+        selected_fare = next((r["fare"] for r in results if r["is_selected"]), min_fare)
+        for r in results:
+            r["is_cheapest"] = r["fare"] == min_fare
+
+        return {
+            "windows": results,
+            "cheapest_window": f"{cheapest_win['label']} ({cheapest_win['range']})",
+            "cheapest_fare": min_fare,
+            "potential_savings": max(0, selected_fare - min_fare),
+        }
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=f"Invalid time-window comparison parameters: {str(ve)}")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to compute departure window comparison.")
+
+
+# ---- Prediction Audit Log CRUD & Protected Export ----
 
 @app.get("/api/history")
-async def get_history():
-    """Returns recent predictions saved in the database."""
-    history = fetch_recent_predictions(limit=10)
+def get_history(
+    limit: int = Query(30, ge=1, le=200),
+    search: Optional[str] = None,
+    airline: Optional[str] = None,
+    my_only: bool = False,
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
+    if my_only and not current_user:
+        return {"history": [], "count": 0}
+    uid = current_user["user_id"] if my_only else None
+    history = fetch_predictions(limit=limit, search=search, airline=airline, user_id=uid)
     return {"history": history, "count": len(history)}
 
-@app.get("/api/metrics")
-async def get_metrics():
-    """Returns the ML algorithm comparison benchmarks."""
-    return {"metrics": model_metrics}
 
-@app.get("/api/db-status")
-async def get_db_info():
-    """Returns active database connection details."""
-    return get_database_status()
+@app.get("/api/history/export")
+def export_history_csv(
+    search: Optional[str] = None,
+    airline: Optional[str] = None,
+    my_only: bool = False,
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
+    if my_only and not current_user:
+        raise HTTPException(status_code=401, detail="Sign in to export personal search logs.")
+    uid = current_user["user_id"] if my_only else None
+    rows = fetch_predictions(limit=500, search=search, airline=airline, user_id=uid)
 
-@app.get("/health")
-async def health_check():
-    """Healthcheck endpoint."""
-    return {
-        "status": "healthy",
-        "model_loaded": model is not None,
-        "features_loaded": len(feature_names),
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    }
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "ID", "Timestamp", "User", "Airline", "Route Path", "Journey Date",
+        "Dep Time", "Arrival Time", "Stops", "Cabin Info", "Calibration",
+        "Predicted Fare (INR)", "Band Low", "Band High", "Category", "Notes",
+    ])
+    for r in rows:
+        writer.writerow([
+            r["id"],
+            _safe_csv_cell(r["created_at"]),
+            _safe_csv_cell(r["user_label"]),
+            _safe_csv_cell(r["airline"]),
+            _safe_csv_cell(r["route_path"]),
+            _safe_csv_cell(r["journey_date"]),
+            _safe_csv_cell(r["dep_time"]),
+            _safe_csv_cell(r["arrival_time"]),
+            r["total_stops"],
+            _safe_csv_cell(r["additional_info"]),
+            r["calibration_factor"],
+            r["predicted_fare"],
+            r["band_low"],
+            r["band_high"],
+            _safe_csv_cell(r["fare_category"]),
+            _safe_csv_cell(r["notes"]),
+        ])
+
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=farelens_predictions_export.csv"},
+    )
+
+
+@app.patch("/api/history/{prediction_id}")
+def patch_history_note(
+    prediction_id: int,
+    payload: UpdateNoteRequest,
+    current_user: dict = Depends(require_user),
+):
+    try:
+        updated = update_prediction_note(prediction_id, payload.notes, current_user)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Prediction log record not found.")
+        return {"status": "success", "updated": updated}
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+
+
+@app.delete("/api/history/{prediction_id}")
+def remove_history_record(
+    prediction_id: int,
+    current_user: dict = Depends(require_user),
+):
+    try:
+        deleted = delete_prediction_record(prediction_id, current_user)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Prediction log record not found.")
+        return {"status": "success", "deleted_id": prediction_id}
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+
+
+# ---- Watchlist Price Alerts CRUD ----
+
+@app.get("/api/alerts")
+def get_alerts(current_user: dict = Depends(require_user)):
+    alerts = fetch_user_alerts(current_user["user_id"], is_admin=(current_user["role"] == "Admin"))
+    return {"alerts": alerts, "count": len(alerts)}
+
+
+@app.post("/api/alerts")
+def add_alert(payload: PriceAlertCreateRequest, current_user: dict = Depends(require_user)):
+    try:
+        source_clean, dest_clean = validate_and_normalize_route(payload.source, payload.destination)
+        created = create_price_alert(
+            user_id=current_user["user_id"],
+            airline_name=payload.airline,
+            source=source_clean,
+            destination=dest_clean,
+            journey_date=payload.journey_date,
+            estimated_fare=payload.estimated_fare,
+            target_fare=payload.target_fare,
+            prediction_id=payload.prediction_id,
+            notes=payload.notes,
+        )
+        return {"status": "success", "alert": created}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@app.patch("/api/alerts/{alert_id}")
+def edit_alert(
+    alert_id: int,
+    payload: PriceAlertUpdateRequest,
+    current_user: dict = Depends(require_user),
+):
+    try:
+        updated = update_price_alert(
+            alert_id=alert_id,
+            acting_user=current_user,
+            target_fare=payload.target_fare,
+            status=payload.status,
+            notes=payload.notes,
+        )
+        if not updated:
+            raise HTTPException(status_code=404, detail="Watchlist alert not found.")
+        return {"status": "success", "alert": updated}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+
+
+@app.delete("/api/alerts/{alert_id}")
+def remove_alert(alert_id: int, current_user: dict = Depends(require_user)):
+    try:
+        deleted = delete_price_alert(alert_id, current_user)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Watchlist alert not found.")
+        return {"status": "success", "deleted_id": alert_id}
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+
+
+# ---- Admin RBAC Management Endpoints ----
+
+@app.get("/api/admin/users")
+def admin_list_users(admin_user: dict = Depends(require_admin)):
+    return {"users": list_all_users()}
+
+
+@app.patch("/api/admin/users/{user_id}/role")
+def admin_update_role(
+    user_id: int,
+    payload: RoleUpdateRequest,
+    admin_user: dict = Depends(require_admin),
+):
+    if user_id == admin_user["user_id"] and payload.role != "Admin":
+        raise HTTPException(status_code=400, detail="Admins cannot demote their own active Admin session.")
+    updated = update_user_role(user_id, payload.role)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found.")
+    return {"status": "success", "user": updated}
+
+
+@app.post("/api/admin/airlines")
+def admin_add_airline(
+    payload: AirlineCreateRequest,
+    admin_user: dict = Depends(require_admin),
+):
+    try:
+        created = add_airline_to_master(payload.airline_name, payload.carrier_code, payload.tier)
+        return {"status": "success", "airline": created}
+    except ValueError as ve:
+        raise HTTPException(status_code=409, detail=str(ve))
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to add airline carrier.")

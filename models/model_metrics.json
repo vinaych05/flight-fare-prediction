@@ -1,27 +1,60 @@
 {
   "Linear Regression": {
-    "R2_Score": 0.5746,
-    "MAE": 2029.57,
-    "RMSE": 3028.56
+    "R2_Score": 0.7175,
+    "MAE": 1544.89,
+    "RMSE": 2426.81,
+    "CV_R2_Mean": null,
+    "CV_R2_Std": null,
+    "Selected": false
   },
   "Ridge Regression": {
-    "R2_Score": 0.5743,
-    "MAE": 2029.49,
-    "RMSE": 3029.59
+    "R2_Score": 0.7174,
+    "MAE": 1547.69,
+    "RMSE": 2427.3,
+    "CV_R2_Mean": null,
+    "CV_R2_Std": null,
+    "Selected": false
   },
   "Decision Tree": {
-    "R2_Score": 0.7575,
-    "MAE": 1223.48,
-    "RMSE": 2286.8
+    "R2_Score": 0.8175,
+    "MAE": 759.91,
+    "RMSE": 1950.83,
+    "CV_R2_Mean": null,
+    "CV_R2_Std": null,
+    "Selected": false
   },
-  "Random Forest": {
-    "R2_Score": 0.8112,
-    "MAE": 1168.8,
-    "RMSE": 2017.86
+  "KNN Regressor (Scaled)": {
+    "R2_Score": 0.8124,
+    "MAE": 1115.17,
+    "RMSE": 1977.92,
+    "CV_R2_Mean": null,
+    "CV_R2_Std": null,
+    "Selected": false
   },
-  "Tuned Random Forest (Final)": {
-    "R2_Score": 0.8177,
-    "MAE": 1131.59,
-    "RMSE": 1982.37
+  "SVR (RBF Scaled)": {
+    "R2_Score": 0.8495,
+    "MAE": 829.98,
+    "RMSE": 1771.31,
+    "CV_R2_Mean": null,
+    "CV_R2_Std": null,
+    "Selected": false
+  },
+  "Random Forest (Baseline)": {
+    "R2_Score": 0.9016,
+    "MAE": 616.54,
+    "RMSE": 1432.2,
+    "CV_R2_Mean": null,
+    "CV_R2_Std": null,
+    "Selected": false
+  },
+  "Random Forest (Tuned Final)": {
+    "R2_Score": 0.9008,
+    "MAE": 616.79,
+    "RMSE": 1438.42,
+    "CV_R2_Mean": 0.8988,
+    "CV_R2_Std": 0.0158,
+    "Pct_Within_1000": 83.4,
+    "Pct_Within_1500": 90.2,
+    "Selected": true
   }
 }

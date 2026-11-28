@@ -1,0 +1,178 @@
+{
+  "raw_records": 10683,
+  "clean_records": 10462,
+  "duplicates_removed": 220,
+  "encoded_features_count": 166,
+  "price_summary": {
+    "mean": 9027.0,
+    "median": 8266.0,
+    "min": 1759.0,
+    "max": 79512.0
+  },
+  "accuracy_bands": {
+    "pct_within_1000": 83.4,
+    "pct_within_1500": 90.2
+  },
+  "feature_importances": [
+    {
+      "feature": "Duration",
+      "importance_pct": 43.3
+    },
+    {
+      "feature": "Airline",
+      "importance_pct": 16.4
+    },
+    {
+      "feature": "Additional_Info",
+      "importance_pct": 8.6
+    },
+    {
+      "feature": "Departure_Arrival_Time",
+      "importance_pct": 6.0
+    },
+    {
+      "feature": "Journey_Day",
+      "importance_pct": 6.0
+    },
+    {
+      "feature": "Route",
+      "importance_pct": 6.0
+    },
+    {
+      "feature": "Journey_Month",
+      "importance_pct": 4.8
+    },
+    {
+      "feature": "Journey_Weekday",
+      "importance_pct": 3.8
+    },
+    {
+      "feature": "Total_Stops",
+      "importance_pct": 2.3
+    },
+    {
+      "feature": "Destination",
+      "importance_pct": 1.4
+    },
+    {
+      "feature": "Source",
+      "importance_pct": 1.4
+    }
+  ],
+  "airline_stats": [
+    {
+      "airline": "Jet Airways Business",
+      "mean_fare": 58359.0,
+      "count": 6
+    },
+    {
+      "airline": "Jet Airways",
+      "mean_fare": 11599.0,
+      "count": 3700
+    },
+    {
+      "airline": "Multiple carriers Premium economy",
+      "mean_fare": 11419.0,
+      "count": 13
+    },
+    {
+      "airline": "Multiple carriers",
+      "mean_fare": 10903.0,
+      "count": 1196
+    },
+    {
+      "airline": "Air India",
+      "mean_fare": 9557.0,
+      "count": 1694
+    },
+    {
+      "airline": "Vistara Premium economy",
+      "mean_fare": 8962.0,
+      "count": 3
+    },
+    {
+      "airline": "Vistara",
+      "mean_fare": 7801.0,
+      "count": 478
+    },
+    {
+      "airline": "GoAir",
+      "mean_fare": 5861.0,
+      "count": 194
+    },
+    {
+      "airline": "IndiGo",
+      "mean_fare": 5668.0,
+      "count": 2043
+    },
+    {
+      "airline": "Air Asia",
+      "mean_fare": 5590.0,
+      "count": 319
+    },
+    {
+      "airline": "SpiceJet",
+      "mean_fare": 4336.0,
+      "count": 815
+    },
+    {
+      "airline": "Trujet",
+      "mean_fare": 4140.0,
+      "count": 1
+    }
+  ],
+  "stops_stats": [
+    {
+      "stops": 0,
+      "mean_fare": 5019.0,
+      "count": 3475
+    },
+    {
+      "stops": 1,
+      "mean_fare": 10594.0,
+      "count": 5625
+    },
+    {
+      "stops": 2,
+      "mean_fare": 12761.0,
+      "count": 1318
+    },
+    {
+      "stops": 3,
+      "mean_fare": 13261.0,
+      "count": 43
+    },
+    {
+      "stops": 4,
+      "mean_fare": 17686.0,
+      "count": 1
+    }
+  ],
+  "window_stats": [
+    {
+      "window": "Afternoon (11-17)",
+      "mean_fare": 9336.0,
+      "count": 2453
+    },
+    {
+      "window": "Morning Rush (07-11)",
+      "mean_fare": 9245.0,
+      "count": 2970
+    },
+    {
+      "window": "Evening Peak (17-21)",
+      "mean_fare": 9150.0,
+      "count": 2323
+    },
+    {
+      "window": "Early Morning (05-07)",
+      "mean_fare": 8821.0,
+      "count": 1257
+    },
+    {
+      "window": "Night / Red-Eye (21-05)",
+      "mean_fare": 8044.0,
+      "count": 1459
+    }
+  ]
+}

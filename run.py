@@ -14,7 +14,7 @@ if CURRENT_DIR not in sys.path:
 
 if __name__ == "__main__":
     print("=" * 65)
-    print("  AeroPrice AI: Flight Fare Estimation & Fare Pattern Analysis-II")
+    print("  FareLens: Flight Fare Intelligence & Pattern Analysis")
     print("  Team: G1716 (Cheekati Vinay & Team) | Mentor: Padma Priya T")
     print("  Host: http://127.0.0.1:8000")
     print("  API Docs: http://127.0.0.1:8000/docs")

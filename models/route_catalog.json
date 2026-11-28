@@ -1,0 +1,96 @@
+{
+  "Banglore|Delhi|0": [
+    "BLR \u2192 DEL"
+  ],
+  "Banglore|Delhi|1": [
+    "BLR \u2192 BOM \u2192 DEL",
+    "BLR \u2192 HYD \u2192 DEL",
+    "BLR \u2192 MAA \u2192 DEL",
+    "BLR \u2192 AMD \u2192 DEL",
+    "BLR \u2192 COK \u2192 DEL"
+  ],
+  "Banglore|Delhi|2": [
+    "BLR \u2192 CCU \u2192 GAU \u2192 DEL",
+    "BLR \u2192 BOM \u2192 BHO \u2192 DEL",
+    "BLR \u2192 HYD \u2192 VGA \u2192 DEL",
+    "BLR \u2192 BOM \u2192 NAG \u2192 DEL",
+    "BLR \u2192 BOM \u2192 JDH \u2192 DEL"
+  ],
+  "Banglore|Delhi|3": [
+    "BLR \u2192 CCU \u2192 BBI \u2192 HYD \u2192 DEL",
+    "BLR \u2192 BOM \u2192 IDR \u2192 GWL \u2192 DEL",
+    "BLR \u2192 HBX \u2192 BOM \u2192 BHO \u2192 DEL",
+    "BLR \u2192 HBX \u2192 BOM \u2192 AMD \u2192 DEL",
+    "BLR \u2192 HBX \u2192 BOM \u2192 NAG \u2192 DEL"
+  ],
+  "Banglore|Delhi|4": [
+    "BLR \u2192 CCU \u2192 BBI \u2192 HYD \u2192 VGA \u2192 DEL"
+  ],
+  "Chennai|Kolkata|0": [
+    "MAA \u2192 CCU"
+  ],
+  "Delhi|Cochin|0": [
+    "DEL \u2192 COK"
+  ],
+  "Delhi|Cochin|1": [
+    "DEL \u2192 BOM \u2192 COK",
+    "DEL \u2192 HYD \u2192 COK",
+    "DEL \u2192 BLR \u2192 COK",
+    "DEL \u2192 MAA \u2192 COK",
+    "DEL \u2192 PNQ \u2192 COK"
+  ],
+  "Delhi|Cochin|2": [
+    "DEL \u2192 JAI \u2192 BOM \u2192 COK",
+    "DEL \u2192 AMD \u2192 BOM \u2192 COK",
+    "DEL \u2192 IDR \u2192 BOM \u2192 COK",
+    "DEL \u2192 HYD \u2192 MAA \u2192 COK",
+    "DEL \u2192 BHO \u2192 BOM \u2192 COK"
+  ],
+  "Delhi|Cochin|3": [
+    "DEL \u2192 RPR \u2192 NAG \u2192 BOM \u2192 COK",
+    "DEL \u2192 GWL \u2192 IDR \u2192 BOM \u2192 COK"
+  ],
+  "Kolkata|Banglore|0": [
+    "CCU \u2192 BLR"
+  ],
+  "Kolkata|Banglore|1": [
+    "CCU \u2192 BOM \u2192 BLR",
+    "CCU \u2192 DEL \u2192 BLR",
+    "CCU \u2192 MAA \u2192 BLR",
+    "CCU \u2192 HYD \u2192 BLR",
+    "CCU \u2192 BBI \u2192 BLR"
+  ],
+  "Kolkata|Banglore|2": [
+    "CCU \u2192 IXR \u2192 DEL \u2192 BLR",
+    "CCU \u2192 BBI \u2192 BOM \u2192 BLR",
+    "CCU \u2192 GAU \u2192 DEL \u2192 BLR",
+    "CCU \u2192 BOM \u2192 COK \u2192 BLR",
+    "CCU \u2192 DEL \u2192 COK \u2192 BLR"
+  ],
+  "Kolkata|Banglore|3": [
+    "CCU \u2192 GAU \u2192 IMF \u2192 DEL \u2192 BLR",
+    "CCU \u2192 DEL \u2192 COK \u2192 TRV \u2192 BLR",
+    "CCU \u2192 BBI \u2192 IXR \u2192 DEL \u2192 BLR"
+  ],
+  "Mumbai|Hyderabad|0": [
+    "BOM \u2192 HYD"
+  ],
+  "Mumbai|Hyderabad|1": [
+    "BOM \u2192 DEL \u2192 HYD",
+    "BOM \u2192 MAA \u2192 HYD",
+    "BOM \u2192 BLR \u2192 HYD",
+    "BOM \u2192 GOI \u2192 HYD",
+    "BOM \u2192 JLR \u2192 HYD"
+  ],
+  "Mumbai|Hyderabad|2": [
+    "BOM \u2192 BHO \u2192 DEL \u2192 HYD",
+    "BOM \u2192 GOI \u2192 PNQ \u2192 HYD",
+    "BOM \u2192 AMD \u2192 ISK \u2192 HYD",
+    "BOM \u2192 JDH \u2192 DEL \u2192 HYD",
+    "BOM \u2192 BDQ \u2192 DEL \u2192 HYD"
+  ],
+  "Mumbai|Hyderabad|3": [
+    "BOM \u2192 JDH \u2192 JAI \u2192 DEL \u2192 HYD",
+    "BOM \u2192 BLR \u2192 CCU \u2192 BBI \u2192 HYD"
+  ]
+}
