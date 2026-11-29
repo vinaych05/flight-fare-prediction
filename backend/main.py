@@ -213,6 +213,26 @@ class LoginRequest(BaseModel):
     password: str
 
 
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+TRAINED_CORRIDORS = {
+    ("Banglore", "Delhi"),
+    ("Chennai", "Kolkata"),
+    ("Delhi", "Cochin"),
+    ("Kolkata", "Banglore"),
+    ("Mumbai", "Hyderabad"),
+}
+
+
+def _validate_upcoming_journey_date(value: str) -> str:
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("journey_date must follow YYYY-MM-DD format.")
+    if parsed < datetime.now(IST_TZ).date():
+        raise ValueError("Departure date cannot be in the past. Please choose today or a future date.")
+    return value
+
+
 class FlightPredictionRequest(BaseModel):
     airline: str = Field(..., json_schema_extra={"example": "IndiGo"})
     source: str = Field(..., json_schema_extra={"example": "Banglore"})
@@ -226,6 +246,11 @@ class FlightPredictionRequest(BaseModel):
     calibration_factor: float = Field(1.0, ge=0.5, le=2.5)
     notes: Optional[str] = Field(None, max_length=255)
     save_history: bool = Field(True)
+
+    @field_validator("journey_date")
+    @classmethod
+    def check_journey_date(cls, v: str) -> str:
+        return _validate_upcoming_journey_date(v)
 
 
 class UpdateNoteRequest(BaseModel):
@@ -245,8 +270,7 @@ class PriceAlertCreateRequest(BaseModel):
     @field_validator("journey_date")
     @classmethod
     def check_date(cls, v: str) -> str:
-        datetime.strptime(v, "%Y-%m-%d")
-        return v
+        return _validate_upcoming_journey_date(v)
 
 
 class PriceAlertUpdateRequest(BaseModel):
@@ -271,21 +295,41 @@ def resolve_route_segments(source: str, destination: str, total_stops: int, expl
     src_code = CITY_TO_CODE[source]
     dst_code = CITY_TO_CODE[destination]
 
+    def _reverse_route(r: str) -> str:
+        legs = [p.strip() for p in r.replace("->", "→").replace("?", "→").split("→") if p.strip()]
+        return " → ".join(reversed(legs)) if len(legs) > 1 else r
+
     if total_stops == 0:
+        direct = f"{src_code} → {dst_code}"
+        model_src, model_dst, model_route = source, destination, direct
+        if (source, destination) not in TRAINED_CORRIDORS and (destination, source) in TRAINED_CORRIDORS:
+            model_src, model_dst = destination, source
+            model_route = f"{dst_code} → {src_code}"
         return {
-            "full_path": f"{src_code} → {dst_code}",
-            "dataset_route": f"{src_code} → {dst_code}",
+            "full_path": direct,
+            "dataset_route": direct,
+            "model_source": model_src,
+            "model_destination": model_dst,
+            "model_route": model_route,
             "transit_hubs": [],
             "stops_label": "Direct (Non-stop)",
         }
+
+    is_reversed = (source, destination) not in TRAINED_CORRIDORS and (destination, source) in TRAINED_CORRIDORS
+    model_src = destination if is_reversed else source
+    model_dst = source if is_reversed else destination
 
     if explicit_route and explicit_route.strip() and explicit_route != "Auto":
         clean_r = explicit_route.strip().replace("?", "→")
         parts = [p.strip() for p in clean_r.replace("->", "→").split("→") if p.strip()]
         hubs = parts[1:-1] if len(parts) > 2 else []
+        full_p = " → ".join(parts)
         return {
-            "full_path": " → ".join(parts),
+            "full_path": full_p,
             "dataset_route": clean_r,
+            "model_source": model_src,
+            "model_destination": model_dst,
+            "model_route": _reverse_route(full_p) if is_reversed else full_p,
             "transit_hubs": hubs,
             "stops_label": f"{total_stops} stop(s) via " + ", ".join(hubs) if hubs else f"{total_stops} stop(s)",
         }
@@ -295,9 +339,30 @@ def resolve_route_segments(source: str, destination: str, total_stops: int, expl
         top_hist_route = route_catalog[catalog_key][0].replace("?", "→")
         parts = [p.strip() for p in top_hist_route.split("→") if p.strip()]
         hubs = parts[1:-1] if len(parts) > 2 else []
+        full_p = " → ".join(parts)
         return {
-            "full_path": " → ".join(parts),
+            "full_path": full_p,
             "dataset_route": top_hist_route,
+            "model_source": source,
+            "model_destination": destination,
+            "model_route": top_hist_route,
+            "transit_hubs": hubs,
+            "stops_label": f"{total_stops} stop(s) via " + ", ".join(hubs) if hubs else f"{total_stops} stop(s)",
+        }
+
+    # Check reverse corridor in dataset catalog to keep layover fidelity on symmetric trips
+    rev_catalog_key = f"{destination}|{source}|{total_stops}"
+    if rev_catalog_key in route_catalog and route_catalog[rev_catalog_key]:
+        orig_hist = route_catalog[rev_catalog_key][0].replace("?", "→")
+        mirrored = _reverse_route(orig_hist)
+        parts = [p.strip() for p in mirrored.split("→") if p.strip()]
+        hubs = parts[1:-1] if len(parts) > 2 else []
+        return {
+            "full_path": mirrored,
+            "dataset_route": orig_hist,
+            "model_source": model_src,
+            "model_destination": model_dst,
+            "model_route": orig_hist,
             "transit_hubs": hubs,
             "stops_label": f"{total_stops} stop(s) via " + ", ".join(hubs) if hubs else f"{total_stops} stop(s)",
         }
@@ -326,11 +391,22 @@ def resolve_route_segments(source: str, destination: str, total_stops: int, expl
         ("Kolkata", "Delhi"): ["PAT", "LKO", "VNS", "BOM"],
         ("Kolkata", "Hyderabad"): ["BBI", "RPR", "VTZ", "MAA"],
     }
-    hubs = hub_matrix.get((source, destination), ["BOM", "HYD", "NAG", "AMD"])[:total_stops]
+    raw_hubs = hub_matrix.get((source, destination)) or list(reversed(hub_matrix.get((destination, source), [])))
+    fallback_pool = ["BOM", "DEL", "BLR", "HYD", "CCU", "MAA", "AMD", "NAG"]
+    hubs = [h for h in raw_hubs if h not in {src_code, dst_code}]
+    for h in fallback_pool:
+        if len(hubs) >= total_stops:
+            break
+        if h not in {src_code, dst_code} and h not in hubs:
+            hubs.append(h)
+    hubs = hubs[:total_stops]
     full_path = " → ".join([src_code] + hubs + [dst_code])
     return {
         "full_path": full_path,
-        "dataset_route": full_path,
+        "dataset_route": _reverse_route(full_path) if is_reversed else full_path,
+        "model_source": model_src,
+        "model_destination": model_dst,
+        "model_route": _reverse_route(full_path) if is_reversed else full_path,
         "transit_hubs": hubs,
         "stops_label": f"{total_stops} stop(s) via " + ", ".join(hubs),
     }
@@ -543,6 +619,7 @@ def get_db_info():
 
 
 @app.get("/health")
+@app.get("/api/health")
 def health_check():
     return {
         "status": "healthy",
@@ -569,9 +646,9 @@ def predict_fare(payload: FlightPredictionRequest, current_user: Optional[dict] 
         route_meta = resolve_route_segments(source_clean, dest_clean, payload.total_stops, payload.route_path)
         row, j_date, dep_dt, duration_mins = build_feature_row(
             airline=payload.airline,
-            source_clean=source_clean,
-            dest_clean=dest_clean,
-            dataset_route=route_meta["dataset_route"],
+            source_clean=route_meta["model_source"],
+            dest_clean=route_meta["model_destination"],
+            dataset_route=route_meta["model_route"],
             additional_info=payload.additional_info,
             journey_date=payload.journey_date,
             dep_time=payload.dep_time,
@@ -765,14 +842,16 @@ def compare_dates(payload: FlightPredictionRequest):
 
         batch_rows = []
         date_meta = []
-        for offset in range(-3, 4):
-            d = center_date + timedelta(days=offset)
+        today_dt = datetime.combine(datetime.now(IST_TZ).date(), datetime.min.time())
+        start_date = max(today_dt, center_date - timedelta(days=3))
+        for offset in range(7):
+            d = start_date + timedelta(days=offset)
             d_str = d.strftime("%Y-%m-%d")
             row, _, _, _ = build_feature_row(
                 airline=payload.airline,
-                source_clean=source_clean,
-                dest_clean=dest_clean,
-                dataset_route=route_meta["dataset_route"],
+                source_clean=route_meta["model_source"],
+                dest_clean=route_meta["model_destination"],
+                dataset_route=route_meta["model_route"],
                 additional_info=payload.additional_info,
                 journey_date=d_str,
                 dep_time=payload.dep_time,
@@ -780,7 +859,7 @@ def compare_dates(payload: FlightPredictionRequest):
                 total_stops=payload.total_stops,
             )
             batch_rows.append(row)
-            date_meta.append((d_str, d.strftime("%d %b (%a)"), offset == 0))
+            date_meta.append((d_str, d.strftime("%d %b (%a)"), d.date() == center_date.date()))
 
         fares = run_batch_point_predictions(batch_rows, payload.calibration_factor)
         results = [
@@ -823,9 +902,9 @@ def compare_airlines(payload: FlightPredictionRequest):
         for carrier in airlines_to_eval:
             row, _, _, _ = build_feature_row(
                 airline=carrier,
-                source_clean=source_clean,
-                dest_clean=dest_clean,
-                dataset_route=route_meta["dataset_route"],
+                source_clean=route_meta["model_source"],
+                dest_clean=route_meta["model_destination"],
+                dataset_route=route_meta["model_route"],
                 additional_info=payload.additional_info,
                 journey_date=payload.journey_date,
                 dep_time=payload.dep_time,
@@ -891,9 +970,9 @@ def compare_windows(payload: FlightPredictionRequest):
             rep_arr = f"{(end_total // 60) % 24:02d}:{end_total % 60:02d}"
             row, _, _, _ = build_feature_row(
                 airline=payload.airline,
-                source_clean=source_clean,
-                dest_clean=dest_clean,
-                dataset_route=route_meta["dataset_route"],
+                source_clean=route_meta["model_source"],
+                dest_clean=route_meta["model_destination"],
+                dataset_route=route_meta["model_route"],
                 additional_info=payload.additional_info,
                 journey_date=payload.journey_date,
                 dep_time=rep_dep,

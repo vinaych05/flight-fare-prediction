@@ -25,6 +25,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let computedArrivalTime = "";
   let editContext = null;
   let lastFocusedEl = null;
+  let activeSearchSeq = 0;
 
   function getSessionSearchIds() {
     try {
@@ -58,7 +59,19 @@ document.addEventListener("DOMContentLoaded", () => {
     const data = contentType.includes("application/json")
       ? await resp.json().catch(() => ({}))
       : { detail: await resp.text().catch(() => `HTTP ${resp.status}`) };
-    if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
+    if (!resp.ok) {
+      let msg = `Request failed (${resp.status})`;
+      if (data && data.detail) {
+        if (Array.isArray(data.detail)) {
+          msg = data.detail
+            .map((d) => String(d?.msg || d).replace(/^Value error,\s*/i, ""))
+            .join("; ");
+        } else {
+          msg = String(data.detail);
+        }
+      }
+      throw new Error(msg);
+    }
     return data;
   }
 
@@ -156,6 +169,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const airportCodes = {
     Banglore: "BLR",
     Delhi: "DEL",
+    "New Delhi": "DEL",
     Kolkata: "CCU",
     Chennai: "MAA",
     Mumbai: "BOM",
@@ -183,6 +197,7 @@ document.addEventListener("DOMContentLoaded", () => {
     Mumbai_Banglore: 100, Banglore_Mumbai: 100,
     Mumbai_Cochin: 115, Cochin_Mumbai: 115,
     Mumbai_Kolkata: 155, Kolkata_Mumbai: 155,
+    Mumbai_Chennai: 115, Chennai_Mumbai: 115,
     Kolkata_Banglore: 155, Banglore_Kolkata: 155,
     Kolkata_Hyderabad: 135, Hyderabad_Kolkata: 135,
     Kolkata_Cochin: 195, Cochin_Kolkata: 195,
@@ -193,11 +208,16 @@ document.addEventListener("DOMContentLoaded", () => {
     Chennai_Cochin: 75, Cochin_Chennai: 75,
     Banglore_Cochin: 70, Cochin_Banglore: 70,
     Banglore_Hyderabad: 75, Hyderabad_Banglore: 75,
+    Cochin_Hyderabad: 105, Hyderabad_Cochin: 105,
   };
 
   const pad = (n) => String(n).padStart(2, "0");
-  const today = new Date();
-  journeyDateInput.min = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  function getTodayIsoLocal(offsetDays = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  journeyDateInput.min = getTodayIsoLocal(0);
 
   const formControls = [
     sourceSelect,
@@ -565,9 +585,11 @@ document.addEventListener("DOMContentLoaded", () => {
   function syncCityDropdowns(changedEl) {
     const srcVal = sourceSelect.value;
     const dstVal = destinationSelect.value;
-    if (srcVal && dstVal && srcVal === dstVal) {
+    const srcCode = airportCodes[srcVal] || srcVal;
+    const dstCode = airportCodes[dstVal] || dstVal;
+    if (srcVal && dstVal && srcCode === dstCode) {
       if (changedEl === sourceSelect) {
-        const canSwap = prevSource && prevSource !== srcVal &&
+        const canSwap = prevSource && (airportCodes[prevSource] || prevSource) !== srcCode &&
           Array.from(destinationSelect.options).some((o) => o.value === prevSource);
         if (canSwap) {
           destinationSelect.value = prevSource;
@@ -576,7 +598,7 @@ document.addEventListener("DOMContentLoaded", () => {
           showToast("Destination cleared — choose a different arrival city.", "info");
         }
       } else {
-        const canSwap = prevDest && prevDest !== dstVal &&
+        const canSwap = prevDest && (airportCodes[prevDest] || prevDest) !== dstCode &&
           Array.from(sourceSelect.options).some((o) => o.value === prevDest);
         if (canSwap) {
           sourceSelect.value = prevDest;
@@ -639,7 +661,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const [depH, depM] = selectedDepTime.split(":").map(Number);
     const stops = parseInt(totalStopsSelect.value || "0", 10);
-    const airborne = corridorAirborneMins[`${sourceSelect.value}_${destinationSelect.value}`] || 140;
+    const normSrc = sourceSelect.value === "New Delhi" ? "Delhi" : sourceSelect.value;
+    const normDst = destinationSelect.value === "New Delhi" ? "Delhi" : destinationSelect.value;
+    const airborne = corridorAirborneMins[`${normSrc}_${normDst}`] || 140;
     const totalMins = airborne + (stops === 0 ? 0 : stops * 210);
     const endMins = depH * 60 + depM + totalMins;
     computedArrivalTime = `${pad(Math.floor(endMins / 60) % 24)}:${pad(endMins % 60)}`;
@@ -647,13 +671,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let liveUpdateTimer = null;
 
+  function isPastJourneyDate(val) {
+    return Boolean(val) && val < getTodayIsoLocal(0);
+  }
+
   function scheduleLiveUpdate() {
     if (!lastPayload && resultsWorkspace.style.display === "none") return;
     clearTimeout(liveUpdateTimer);
+    if (isPastJourneyDate(journeyDateInput.value)) {
+      journeyDateInput.classList.add("field-error");
+      return;
+    }
+    const srcCode = airportCodes[sourceSelect.value] || sourceSelect.value;
+    const dstCode = airportCodes[destinationSelect.value] || destinationSelect.value;
     const hasAll = Boolean(
       sourceSelect.value &&
       destinationSelect.value &&
-      sourceSelect.value !== destinationSelect.value &&
+      srcCode !== dstCode &&
       journeyDateInput.value &&
       totalStopsSelect.value !== "" &&
       airlineSelect.value &&
@@ -683,13 +717,28 @@ document.addEventListener("DOMContentLoaded", () => {
   sourceSelect.addEventListener("change", () => { syncCityDropdowns(sourceSelect); computeSchedule(); scheduleLiveUpdate(); });
   destinationSelect.addEventListener("change", () => { syncCityDropdowns(destinationSelect); computeSchedule(); scheduleLiveUpdate(); });
   totalStopsSelect.addEventListener("change", () => { syncPlaceholderStyling(); computeSchedule(); scheduleLiveUpdate(); });
-  journeyDateInput.addEventListener("change", () => { syncPlaceholderStyling(); scheduleLiveUpdate(); });
+  journeyDateInput.addEventListener("change", () => {
+    syncPlaceholderStyling();
+    if (isPastJourneyDate(journeyDateInput.value)) {
+      journeyDateInput.classList.add("field-error");
+      showToast("Departure date cannot be in the past. Please choose today or a future date.", "error");
+      return;
+    }
+    scheduleLiveUpdate();
+  });
   airlineSelect.addEventListener("change", () => { syncPlaceholderStyling(); scheduleLiveUpdate(); });
   additionalInfoSelect.addEventListener("change", () => { syncPlaceholderStyling(); scheduleLiveUpdate(); });
 
   // ---- Execute Search & Render Boarding Pass + Comparators ----
   async function executeEstimation(payload, saveHistory = true) {
     clearTimeout(liveUpdateTimer);
+    if (!payload.journey_date || isPastJourneyDate(payload.journey_date)) {
+      journeyDateInput.classList.add("field-error");
+      journeyDateInput.focus();
+      showToast("Departure date cannot be in the past. Please choose today or a future date.", "error");
+      return;
+    }
+    const searchSeq = ++activeSearchSeq;
     resultsWorkspace.classList.remove("is-stale");
     lastPayload = { ...payload };
     btnSubmit.disabled = true;
@@ -709,6 +758,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const dData = bundle.dates || null;
       const wData = bundle.windows || null;
       const aData = bundle.airlines || null;
+
+      if (searchSeq !== activeSearchSeq) return;
 
       lastPrediction = result;
       if (saveHistory && result.prediction_id) {
@@ -894,12 +945,15 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       }
     } catch (err) {
+      if (searchSeq !== activeSearchSeq) return;
       skeletonView.style.display = "none";
       if (landingShowcase) landingShowcase.style.display = "grid";
       showToast(err.message || "Error searching flight prices.", "error");
     } finally {
-      btnSubmit.disabled = false;
-      btnSubmit.textContent = "Search Fares";
+      if (searchSeq === activeSearchSeq) {
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = "Search Fares";
+      }
     }
   }
 
@@ -913,10 +967,8 @@ document.addEventListener("DOMContentLoaded", () => {
         airlineSelect.value = btn.dataset.airline;
       }
       if (!additionalInfoSelect.value) additionalInfoSelect.value = "No info";
-      if (!journeyDateInput.value) {
-        const upcoming = new Date();
-        upcoming.setDate(upcoming.getDate() + 7);
-        journeyDateInput.value = `${upcoming.getFullYear()}-${pad(upcoming.getMonth() + 1)}-${pad(upcoming.getDate())}`;
+      if (!journeyDateInput.value || isPastJourneyDate(journeyDateInput.value)) {
+        journeyDateInput.value = getTodayIsoLocal(7);
       }
       if (!selectedDepTime) {
         selectDepartureWindow("08:30");
@@ -959,7 +1011,15 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
     }
-    if (sourceSelect.value === destinationSelect.value) {
+    if (isPastJourneyDate(journeyDateInput.value)) {
+      journeyDateInput.classList.add("field-error");
+      journeyDateInput.focus();
+      showToast("Departure date cannot be in the past. Please choose today or a future date.", "error");
+      return;
+    }
+    const normSrcCode = airportCodes[sourceSelect.value] || sourceSelect.value;
+    const normDstCode = airportCodes[destinationSelect.value] || destinationSelect.value;
+    if (normSrcCode === normDstCode) {
       destinationSelect.classList.add("field-error");
       destinationSelect.focus();
       showToast("Origin and destination airports must be different.", "error");
