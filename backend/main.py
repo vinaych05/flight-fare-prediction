@@ -1026,14 +1026,16 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
 
     all_rows = []
     date_meta = []
-    for offset in range(-3, 4):
-        d = center_date + timedelta(days=offset)
+    today_dt = datetime.combine(datetime.now(IST_TZ).date(), datetime.min.time())
+    start_date = max(today_dt, center_date - timedelta(days=3))
+    for offset in range(7):
+        d = start_date + timedelta(days=offset)
         d_str = d.strftime("%Y-%m-%d")
         row, _, _, _ = build_feature_row(
             airline=payload.airline,
-            source_clean=source_clean,
-            dest_clean=dest_clean,
-            dataset_route=route_meta["dataset_route"],
+            source_clean=route_meta["model_source"],
+            dest_clean=route_meta["model_destination"],
+            dataset_route=route_meta["model_route"],
             additional_info=payload.additional_info,
             journey_date=d_str,
             dep_time=payload.dep_time,
@@ -1041,7 +1043,7 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
             total_stops=payload.total_stops,
         )
         all_rows.append(row)
-        date_meta.append((d_str, d.strftime("%d %b (%a)"), offset == 0))
+        date_meta.append((d_str, d.strftime("%d %b (%a)"), d_str == payload.journey_date))
 
     win_meta = []
     for label, time_range, rep_dep in DEPARTURE_WINDOW_SLOTS:
@@ -1050,9 +1052,9 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
         rep_arr = f"{(end_total // 60) % 24:02d}:{end_total % 60:02d}"
         row, _, _, _ = build_feature_row(
             airline=payload.airline,
-            source_clean=source_clean,
-            dest_clean=dest_clean,
-            dataset_route=route_meta["dataset_route"],
+            source_clean=route_meta["model_source"],
+            dest_clean=route_meta["model_destination"],
+            dataset_route=route_meta["model_route"],
             additional_info=payload.additional_info,
             journey_date=payload.journey_date,
             dep_time=rep_dep,
@@ -1068,9 +1070,9 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
     for carrier in airlines_to_eval:
         row, _, _, _ = build_feature_row(
             airline=carrier,
-            source_clean=source_clean,
-            dest_clean=dest_clean,
-            dataset_route=route_meta["dataset_route"],
+            source_clean=route_meta["model_source"],
+            dest_clean=route_meta["model_destination"],
+            dataset_route=route_meta["model_route"],
             additional_info=payload.additional_info,
             journey_date=payload.journey_date,
             dep_time=payload.dep_time,
@@ -1111,7 +1113,7 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
     carrier_results = [
         {
             "airline": carrier,
-            "predicted_fare": fare,
+            "fare": fare,
             "is_selected": carrier == payload.airline,
             "route": route_meta["full_path"],
             "duration": dur_fmt,
@@ -1119,10 +1121,10 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
         }
         for carrier, fare in zip(airlines_to_eval, airline_fares)
     ]
-    carrier_results.sort(key=lambda x: x["predicted_fare"])
-    min_airline_fare = carrier_results[0]["predicted_fare"]
+    carrier_results.sort(key=lambda x: x["fare"])
+    min_airline_fare = carrier_results[0]["fare"]
     for c in carrier_results:
-        c["is_cheapest"] = c["predicted_fare"] == min_airline_fare
+        c["is_cheapest"] = c["fare"] == min_airline_fare
 
     return {
         "prediction": prediction,
@@ -1139,7 +1141,7 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
             "potential_savings": max(0, selected_win_fare - min_win_fare),
         },
         "airlines": {
-            "comparisons": carrier_results,
+            "carriers": carrier_results,
             "cheapest_airline": carrier_results[0]["airline"],
             "cheapest_fare": min_airline_fare,
         },

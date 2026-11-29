@@ -94,7 +94,7 @@ def test_health_catalog_analytics_db_status():
     assert bjson["prediction"]["predicted_fare"] > 1800
     assert len(bjson["dates"]["days"]) == 7
     assert len(bjson["windows"]["windows"]) == 5
-    assert len(bjson["airlines"]["comparisons"]) >= 7
+    assert len(bjson["airlines"]["carriers"]) >= 7
 
 
 def test_api_predict_and_tree_band():
