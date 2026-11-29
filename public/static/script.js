@@ -677,7 +677,7 @@ document.addEventListener("DOMContentLoaded", () => {
         calibration_factor: MODERN_INDEX_MULTIPLIER,
         notes: null,
       }, false);
-    }, 260);
+    }, 450);
   }
 
   sourceSelect.addEventListener("change", () => { syncCityDropdowns(sourceSelect); computeSchedule(); scheduleLiveUpdate(); });
@@ -700,28 +700,15 @@ document.addEventListener("DOMContentLoaded", () => {
     skeletonView.style.display = "grid";
 
     try {
-      const [result, dData, wData, aData] = await Promise.all([
-        safeFetchJson("/api/predict", {
-          method: "POST",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ ...payload, save_history: saveHistory }),
-        }),
-        safeFetchJson("/api/compare-dates", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => null),
-        safeFetchJson("/api/compare-windows", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => null),
-        safeFetchJson("/api/compare-airlines", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => null),
-      ]);
+      const bundle = await safeFetchJson("/api/search-bundle", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ ...payload, save_history: saveHistory }),
+      });
+      const result = bundle.prediction;
+      const dData = bundle.dates || null;
+      const wData = bundle.windows || null;
+      const aData = bundle.airlines || null;
 
       lastPrediction = result;
       if (saveHistory && result.prediction_id) {
@@ -1391,6 +1378,10 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       });
     } catch (err) {
+      if (listEl) {
+        listEl.innerHTML = `<div class="trip-empty">Unable to load recent searches. <button type="button" class="btn-link-inline" id="btn-retry-history">Retry</button></div>`;
+        document.getElementById("btn-retry-history")?.addEventListener("click", loadHistory);
+      }
       showToast(err.message || "Unable to load history.", "error");
     }
   }

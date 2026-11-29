@@ -70,6 +70,24 @@ def test_health_catalog_analytics_db_status():
     assert "MongoDB Atlas" in db.json()["database_engine"]
     assert db.json()["database_name"] == "flight_fare_db"
     assert len(db.json()["schema_tables"]) == 6
+    assert isinstance(db.json().get("live_route_summary"), list)
+
+    bundle = client.post("/api/search-bundle", json={
+        "airline": "Air India",
+        "source": "Delhi",
+        "destination": "Banglore",
+        "journey_date": "2026-12-12",
+        "dep_time": "08:30",
+        "arrival_time": "14:45",
+        "total_stops": 1,
+        "save_history": False,
+    })
+    assert bundle.status_code == 200
+    bjson = bundle.json()
+    assert bjson["prediction"]["predicted_fare"] > 1800
+    assert len(bjson["dates"]["days"]) == 7
+    assert len(bjson["windows"]["windows"]) == 5
+    assert len(bjson["airlines"]["comparisons"]) >= 7
 
 
 def test_api_predict_and_tree_band():

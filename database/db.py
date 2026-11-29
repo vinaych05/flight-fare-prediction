@@ -68,8 +68,16 @@ def _fmt_dt(dt_val: Any) -> str:
     return str(dt_val) if dt_val else ""
 
 
-def seed_master_data():
+def seed_master_data(force: bool = False):
     """Idempotently ensures master collections, unique indexes, and demo accounts exist in flight_fare_db."""
+    if (
+        not force
+        and db.airports_master.estimated_document_count() >= 7
+        and db.airlines_master.estimated_document_count() >= 12
+        and db.users.estimated_document_count() >= 3
+    ):
+        return
+
     from backend.security import hash_password
 
     db.airports_master.create_index([("airport_code", ASCENDING)], unique=True)
@@ -78,7 +86,9 @@ def seed_master_data():
     db.users.create_index([("email", ASCENDING)], unique=True)
     db.users.create_index([("id", ASCENDING)], unique=True)
     db.flight_predictions.create_index([("id", DESCENDING)])
+    db.flight_predictions.create_index([("user_id", ASCENDING), ("id", DESCENDING)])
     db.fare_alerts.create_index([("id", DESCENDING)])
+    db.fare_alerts.create_index([("user_id", ASCENDING), ("id", DESCENDING)])
 
     airports = [
         ("BLR", "Banglore", "Karnataka"),
@@ -155,9 +165,11 @@ def seed_master_data():
                 pass
 
 
-def sync_benchmarks_to_db(metrics_dict: Dict[str, Any], feature_count: int = 166):
+def sync_benchmarks_to_db(metrics_dict: Dict[str, Any], feature_count: int = 166, force: bool = False):
     """Upserts ML benchmark metrics into the MongoDB model_benchmarks collection."""
     if not metrics_dict:
+        return
+    if not force and db.model_benchmarks.estimated_document_count() >= len(metrics_dict):
         return
     for model_name, vals in metrics_dict.items():
         db.model_benchmarks.update_one(
@@ -587,6 +599,82 @@ def delete_price_alert(alert_id: int, acting_user: dict) -> bool:
     return True
 
 
+def ensure_schema_validators() -> Dict[str, str]:
+    """Applies MongoDB $jsonSchema validation rules and compound query indexes across collections."""
+    db.flight_predictions.create_index([("user_id", ASCENDING), ("id", DESCENDING)])
+    db.fare_alerts.create_index([("user_id", ASCENDING), ("id", DESCENDING)])
+
+    schemas = {
+        "users": {
+            "bsonType": "object",
+            "required": ["id", "full_name", "email", "password_hash", "role"],
+            "properties": {
+                "id": {"bsonType": ["int", "long"]},
+                "full_name": {"bsonType": "string", "minLength": 2},
+                "email": {"bsonType": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"},
+                "role": {"enum": ["Traveler", "Analyst", "Admin"]},
+                "is_active": {"bsonType": "bool"},
+            },
+        },
+        "flight_predictions": {
+            "bsonType": "object",
+            "required": ["id", "airline_id", "source_code", "dest_code", "predicted_fare"],
+            "properties": {
+                "id": {"bsonType": ["int", "long"]},
+                "airline_id": {"bsonType": ["int", "long"]},
+                "source_code": {"bsonType": "string", "minLength": 3, "maxLength": 4},
+                "dest_code": {"bsonType": "string", "minLength": 3, "maxLength": 4},
+                "predicted_fare": {"bsonType": ["double", "int"], "minimum": 0},
+                "total_stops": {"bsonType": ["int", "long"], "minimum": 0, "maximum": 4},
+            },
+        },
+        "fare_alerts": {
+            "bsonType": "object",
+            "required": ["id", "user_id", "airline_id", "target_fare", "status"],
+            "properties": {
+                "id": {"bsonType": ["int", "long"]},
+                "user_id": {"bsonType": ["int", "long"]},
+                "target_fare": {"bsonType": ["double", "int"], "minimum": 0},
+                "status": {"enum": ["Active", "Target Met", "Paused"]},
+            },
+        },
+    }
+    applied = {}
+    for col, schema in schemas.items():
+        try:
+            db.command({
+                "collMod": col,
+                "validator": {"$jsonSchema": schema},
+                "validationLevel": "moderate",
+                "validationAction": "error",
+            })
+            applied[col] = "validated"
+        except Exception:
+            applied[col] = "app_validated (collMod requires dbAdmin)"
+    return applied
+
+
+def get_live_route_summary(limit: int = 5) -> List[Dict[str, Any]]:
+    """Aggregates top searched corridors and average predicted fares directly in MongoDB."""
+    pipeline = [
+        {"$group": {
+            "_id": {"src": "$source_code", "dst": "$dest_code"},
+            "searches": {"$sum": 1},
+            "avg_fare": {"$avg": "$predicted_fare"},
+        }},
+        {"$sort": {"searches": -1}},
+        {"$limit": limit},
+    ]
+    return [
+        {
+            "corridor": f"{d['_id']['src']} → {d['_id']['dst']}",
+            "searches": int(d["searches"]),
+            "avg_fare": round(float(d["avg_fare"] or 0.0), 2),
+        }
+        for d in db.flight_predictions.aggregate(pipeline)
+    ]
+
+
 def get_database_status() -> Dict[str, Any]:
     counts = {
         "users": db.users.count_documents({}),
@@ -599,9 +687,10 @@ def get_database_status() -> Dict[str, Any]:
     return {
         "database_engine": active_db_type,
         "database_name": MONGODB_DB,
-        "normalization": "MongoDB Atlas (6 Normalized Reference Collections)",
+        "normalization": "MongoDB Atlas (6 Normalized Reference Collections + $jsonSchema Validators)",
         "total_logged_predictions": counts["flight_predictions"],
         "table_counts": counts,
+        "live_route_summary": get_live_route_summary(),
         "schema_tables": [
             {
                 "table": "users",

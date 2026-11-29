@@ -10,7 +10,6 @@ import re
 import csv
 import sys
 import json
-import joblib
 import numpy as np
 import pandas as pd
 import dns.resolver
@@ -67,7 +66,18 @@ ROUTES_PATH = os.path.join(MODELS_DIR, "route_catalog.json")
 if not os.path.exists(MODEL_PATH) or not os.path.exists(FEATURES_PATH):
     raise RuntimeError(f"Trained model or feature list not found in {MODELS_DIR}. Run models/train_models.py first.")
 
-model = joblib.load(MODEL_PATH)
+_model = None
+
+
+def get_model():
+    """Lazy-loads the 21 MB Random Forest pipeline only when inference endpoints are called."""
+    global _model
+    if _model is None:
+        import joblib
+        _model = joblib.load(MODEL_PATH)
+    return _model
+
+
 with open(FEATURES_PATH, "r", encoding="utf-8") as f:
     feature_names = json.load(f)
 
@@ -381,10 +391,11 @@ def build_feature_row(
 
 def run_inference_with_uncertainty(input_df: pd.DataFrame, calibration_factor: float = 1.0) -> dict:
     """Executes single-itinerary prediction plus 250-tree percentile range."""
-    base_pred = max(1800.0, float(model.predict(input_df)[0]))
+    mdl = get_model()
+    base_pred = max(1800.0, float(mdl.predict(input_df)[0]))
     try:
-        prep = model.named_steps["prep"]
-        rf_est = model.named_steps["model"]
+        prep = mdl.named_steps["prep"]
+        rf_est = mdl.named_steps["model"]
         X_trans = prep.transform(input_df)
         tree_preds = np.array([float(t.predict(X_trans)[0]) for t in rf_est.estimators_])
         p15, p85 = np.percentile(tree_preds, [15, 85])
@@ -406,7 +417,7 @@ def run_inference_with_uncertainty(input_df: pd.DataFrame, calibration_factor: f
 def run_batch_point_predictions(rows: List[dict], calibration_factor: float = 1.0) -> List[int]:
     """Vectorized single-call batch inference for 7-day calendar and 8-airline comparisons."""
     batch_df = pd.DataFrame(rows)
-    raw_preds = model.predict(batch_df)
+    raw_preds = get_model().predict(batch_df)
     return [int(round(max(1800.0, float(p)) * calibration_factor)) for p in raw_preds]
 
 
@@ -535,7 +546,7 @@ def get_db_info():
 def health_check():
     return {
         "status": "healthy",
-        "model_loaded": model is not None,
+        "model_loaded": _model is not None,
         "features_loaded": len(feature_names),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -922,6 +933,138 @@ def compare_windows(payload: FlightPredictionRequest):
         raise HTTPException(status_code=400, detail=f"Invalid time-window comparison parameters: {str(ve)}")
     except Exception:
         raise HTTPException(status_code=500, detail="Unable to compute departure window comparison.")
+
+
+@app.post("/api/search-bundle")
+def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict] = Depends(get_optional_user)):
+    """Single-round-trip endpoint combining main prediction + 7-day dates + 5 windows + 8 airlines in one batch."""
+    prediction = predict_fare(payload, current_user)
+    source_clean, dest_clean = validate_and_normalize_route(payload.source, payload.destination)
+    route_meta = resolve_route_segments(source_clean, dest_clean, payload.total_stops, payload.route_path)
+    center_date = datetime.strptime(payload.journey_date, "%Y-%m-%d")
+    dur_mins = calculate_duration_mins(payload.dep_time, payload.arrival_time, payload.total_stops)
+    active_slot_time = _resolve_window_dep_time(payload.dep_time)
+
+    all_rows = []
+    date_meta = []
+    for offset in range(-3, 4):
+        d = center_date + timedelta(days=offset)
+        d_str = d.strftime("%Y-%m-%d")
+        row, _, _, _ = build_feature_row(
+            airline=payload.airline,
+            source_clean=source_clean,
+            dest_clean=dest_clean,
+            dataset_route=route_meta["dataset_route"],
+            additional_info=payload.additional_info,
+            journey_date=d_str,
+            dep_time=payload.dep_time,
+            arrival_time=payload.arrival_time,
+            total_stops=payload.total_stops,
+        )
+        all_rows.append(row)
+        date_meta.append((d_str, d.strftime("%d %b (%a)"), offset == 0))
+
+    win_meta = []
+    for label, time_range, rep_dep in DEPARTURE_WINDOW_SLOTS:
+        dep_h, dep_m = map(int, rep_dep.split(":"))
+        end_total = dep_h * 60 + dep_m + dur_mins
+        rep_arr = f"{(end_total // 60) % 24:02d}:{end_total % 60:02d}"
+        row, _, _, _ = build_feature_row(
+            airline=payload.airline,
+            source_clean=source_clean,
+            dest_clean=dest_clean,
+            dataset_route=route_meta["dataset_route"],
+            additional_info=payload.additional_info,
+            journey_date=payload.journey_date,
+            dep_time=rep_dep,
+            arrival_time=rep_arr,
+            total_stops=payload.total_stops,
+        )
+        all_rows.append(row)
+        win_meta.append((label, time_range, rep_dep, rep_dep == active_slot_time))
+
+    airlines_to_eval = list(STANDARD_COMPARE_AIRLINES)
+    if payload.airline not in airlines_to_eval:
+        airlines_to_eval.append(payload.airline)
+    for carrier in airlines_to_eval:
+        row, _, _, _ = build_feature_row(
+            airline=carrier,
+            source_clean=source_clean,
+            dest_clean=dest_clean,
+            dataset_route=route_meta["dataset_route"],
+            additional_info=payload.additional_info,
+            journey_date=payload.journey_date,
+            dep_time=payload.dep_time,
+            arrival_time=payload.arrival_time,
+            total_stops=payload.total_stops,
+        )
+        all_rows.append(row)
+
+    all_fares = run_batch_point_predictions(all_rows, payload.calibration_factor)
+    n_dates = len(date_meta)
+    n_wins = len(win_meta)
+    date_fares = all_fares[:n_dates]
+    win_fares = all_fares[n_dates:n_dates + n_wins]
+    airline_fares = all_fares[n_dates + n_wins:]
+
+    date_results = [
+        {"date": d_str, "label": lbl, "is_selected": is_sel, "fare": fare}
+        for (d_str, lbl, is_sel), fare in zip(date_meta, date_fares)
+    ]
+    min_date_fare = min(r["fare"] for r in date_results)
+    cheapest_day = next(r["date"] for r in date_results if r["fare"] == min_date_fare)
+    selected_date_fare = next(r["fare"] for r in date_results if r["is_selected"])
+    for r in date_results:
+        r["is_cheapest"] = r["fare"] == min_date_fare
+
+    win_results = [
+        {"label": lbl, "range": rng, "dep_time": rep_dep, "is_selected": is_sel, "fare": fare}
+        for (lbl, rng, rep_dep, is_sel), fare in zip(win_meta, win_fares)
+    ]
+    min_win_fare = min(r["fare"] for r in win_results)
+    cheapest_win = next(r for r in win_results if r["fare"] == min_win_fare)
+    selected_win_fare = next((r["fare"] for r in win_results if r["is_selected"]), min_win_fare)
+    for r in win_results:
+        r["is_cheapest"] = r["fare"] == min_win_fare
+
+    hours, mins = divmod(dur_mins, 60)
+    dur_fmt = f"{hours}h {mins}m" if hours > 0 else f"{mins}m"
+    carrier_results = [
+        {
+            "airline": carrier,
+            "predicted_fare": fare,
+            "is_selected": carrier == payload.airline,
+            "route": route_meta["full_path"],
+            "duration": dur_fmt,
+            "stops_label": route_meta["stops_label"],
+        }
+        for carrier, fare in zip(airlines_to_eval, airline_fares)
+    ]
+    carrier_results.sort(key=lambda x: x["predicted_fare"])
+    min_airline_fare = carrier_results[0]["predicted_fare"]
+    for c in carrier_results:
+        c["is_cheapest"] = c["predicted_fare"] == min_airline_fare
+
+    return {
+        "prediction": prediction,
+        "dates": {
+            "days": date_results,
+            "cheapest_date": cheapest_day,
+            "cheapest_fare": min_date_fare,
+            "potential_savings": max(0, selected_date_fare - min_date_fare),
+        },
+        "windows": {
+            "windows": win_results,
+            "cheapest_window": f"{cheapest_win['label']} ({cheapest_win['range']})",
+            "cheapest_fare": min_win_fare,
+            "potential_savings": max(0, selected_win_fare - min_win_fare),
+        },
+        "airlines": {
+            "comparisons": carrier_results,
+            "cheapest_airline": carrier_results[0]["airline"],
+            "cheapest_fare": min_airline_fare,
+        },
+    }
 
 
 # ---- Prediction Audit Log CRUD & Protected Export ----
