@@ -74,7 +74,7 @@ def test_health_catalog_analytics_db_status():
 
     db = client.get("/api/db-status")
     assert db.status_code == 200
-    assert "MongoDB Atlas" in db.json()["database_engine"]
+    assert "MySQL" in db.json()["database_engine"]
     assert db.json()["database_name"] == "flight_fare_db"
     assert len(db.json()["schema_tables"]) == 6
     assert isinstance(db.json().get("live_route_summary"), list)
@@ -125,8 +125,8 @@ def test_api_predict_and_tree_band():
     )
     assert abs(total_decomp - data["predicted_fare"]) < 0.2
 
-    from database.db import db
-    db.flight_predictions.delete_one({"id": data["prediction_id"]})
+    from database.db import delete_prediction_by_id_raw
+    delete_prediction_by_id_raw(data["prediction_id"])
 
 
 def test_identical_origin_destination_and_past_dates_rejected():
@@ -203,9 +203,9 @@ def test_multistop_duration_guardrail_and_three_hubs():
     data = resp.json()
     assert len(data["flight_details"]["transit_hubs"]) == 3
     assert "12h" in data["flight_details"]["duration"] or "10h" in data["flight_details"]["duration"]
-    from database.db import db
+    from database.db import delete_prediction_by_id_raw
     if data.get("prediction_id"):
-        db.flight_predictions.delete_one({"id": data["prediction_id"]})
+        delete_prediction_by_id_raw(data["prediction_id"])
 
 
 def test_batch_date_and_airline_comparators():
@@ -305,11 +305,11 @@ def test_auth_rbac_and_full_crud_lifecycle():
     alert_del = client.delete(f"/api/alerts/{alert_id}", headers=headers)
     assert alert_del.status_code == 200
 
-    # Delete test prediction and test user so live MongoDB Atlas stays clean
+    # Delete test prediction and test user so live MySQL stays clean
     hist_del = client.delete(f"/api/history/{pred_id}", headers=headers)
     assert hist_del.status_code == 200
-    from database.db import db
-    db.users.delete_one({"email": uniq_email})
+    from database.db import delete_user_by_email
+    delete_user_by_email(uniq_email)
 
     # 6. CSV Export
     csv_resp = client.get("/api/history/export")

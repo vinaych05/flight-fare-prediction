@@ -1,9 +1,9 @@
 """
-Live MongoDB Atlas Database Auditor & Evaluator Utility
-Run while the web application is active to demonstrate live CRUD & normalized collections.
+Live MySQL 8.0 Database Auditor & Evaluator Utility
+Run while the web application is active to demonstrate live CRUD & normalized 3NF tables.
 
 Usage:
-    python view_database.py          (Displays latest MongoDB Atlas collections & records)
+    python view_database.py          (Displays latest MySQL tables & records)
     python view_database.py --watch  (Live continuous monitor)
 """
 
@@ -15,7 +15,7 @@ CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
 
-from database.db import db, fetch_predictions, get_database_status
+from database.db import fetch_predictions, get_database_status
 
 
 def clear_screen():
@@ -28,7 +28,7 @@ def render_table(limit: int = 15):
     records = fetch_predictions(limit=limit)
 
     print("=" * 108)
-    print("                 FARELENS - LIVE MONGODB ATLAS AUDITOR (DATABASE DESIGN DELIVERABLE)")
+    print("                 FARELENS - LIVE MYSQL 3NF AUDITOR (DATABASE DESIGN DELIVERABLE)")
     print("=" * 108)
     print(f" Engine Status  : {db_info.get('status', 'unknown').upper()}")
     print(f" Active Database: {db_info.get('database_engine')} [{db_info.get('database_name')}]")

@@ -101,7 +101,7 @@ sync_benchmarks_to_db(model_metrics, len(feature_names))
 
 app = FastAPI(
     title="FareLens — Airfare Intelligence & ML Estimation API",
-    description="Leak-free 166-feature Random Forest airfare prediction platform with JWT RBAC, MongoDB Atlas CRUD, 7-day flexibility, and XAI.",
+    description="Leak-free 166-feature Random Forest airfare prediction platform with JWT RBAC, MySQL 3NF CRUD, 7-day flexibility, and XAI.",
     version="3.1.0",
 )
 
@@ -548,7 +548,7 @@ async def serve_privacy():
         """<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy Policy — FareLens</title>
         <style>body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#F7F3EB;color:#16181D;max-width:740px;margin:48px auto;padding:0 24px;line-height:1.65;}a{color:#C84B24;font-weight:600;text-decoration:none;}h1{color:#0D233A;letter-spacing:-0.02em;}</style></head>
         <body><a href="/">&larr; Back to FareLens</a><h1>Privacy Policy</h1>
-        <p><strong>Account Data:</strong> When you create an account, FareLens stores your display name, email address, role, and salted PBKDF2-HMAC-SHA256 password hash inside our MongoDB Atlas cloud database (<code>flight_fare_db</code>). Plaintext passwords are never stored.</p>
+        <p><strong>Account Data:</strong> When you create an account, FareLens stores your display name, email address, role, and salted PBKDF2-HMAC-SHA256 password hash inside our MySQL 3NF cloud database (<code>flight_fare_db</code>). Plaintext passwords are never stored.</p>
         <p><strong>Saved Quotes &amp; Price Alerts:</strong> Searches and watchlist alerts are persisted so you can review, edit, export, or delete your entries at any time.</p>
         <p><strong>Zero Advertising Trackers:</strong> FareLens uses no third-party advertising pixels or cross-site tracking cookies.</p></body></html>"""
     )
