@@ -818,7 +818,7 @@ def delete_price_alert(alert_id: int, acting_user: dict) -> bool:
             return True
 
 
-def get_live_route_summary(limit: int = 5) -> List[Dict[str, Any]]:
+def get_live_route_summary(limit: int = 10) -> List[Dict[str, Any]]:
     """Aggregates top searched corridors and average predicted fares directly in MySQL using GROUP BY."""
     sql = """
         SELECT
@@ -827,7 +827,7 @@ def get_live_route_summary(limit: int = 5) -> List[Dict[str, Any]]:
             ROUND(AVG(predicted_fare), 2) AS avg_fare
         FROM flight_predictions
         GROUP BY source_code, dest_code
-        ORDER BY searches DESC
+        ORDER BY searches DESC, MAX(id) DESC
         LIMIT %s
     """
     with get_connection() as conn:
