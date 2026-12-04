@@ -123,15 +123,20 @@ ADDITIONAL_INFO_OPTIONS = [
 ]
 
 STANDARD_COMPARE_AIRLINES = [
-    "SpiceJet",
     "IndiGo",
+    "Air India Express",
+    "Akasa Air",
+    "SpiceJet",
     "Air Asia",
-    "GoAir",
-    "Multiple carriers",
-    "Vistara",
     "Air India",
-    "Jet Airways",
+    "Vistara",
+    "Vistara Premium economy",
 ]
+
+MODEL_AIRLINE_PROXY = {
+    "Akasa Air": "IndiGo",
+    "Air India Express": "Air Asia",
+}
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 NAME_REGEX = re.compile(r"^[A-Za-z][A-Za-z .'-]{2,}$")
@@ -244,6 +249,10 @@ class FlightPredictionRequest(BaseModel):
     route_path: Optional[str] = Field(None)
     additional_info: str = Field("No info")
     calibration_factor: float = Field(1.0, ge=0.5, le=2.5)
+    adults: int = Field(1, ge=1, le=9)
+    children: int = Field(0, ge=0, le=8)
+    infants: int = Field(0, ge=0, le=4)
+    seat_type: Literal["auto", "window_aisle", "extra_legroom"] = "auto"
     notes: Optional[str] = Field(None, max_length=255)
     save_history: bool = Field(True)
 
@@ -445,6 +454,7 @@ def build_feature_row(
     arr_dt = datetime.strptime(arrival_time, "%H:%M")
     duration_mins = calculate_duration_mins(dep_time, arrival_time, total_stops)
     clean_info = "No info" if additional_info == "No Info" else additional_info
+    model_airline = MODEL_AIRLINE_PROXY.get(airline, airline)
 
     row = {
         "Total_Stops_Num": int(total_stops),
@@ -456,7 +466,7 @@ def build_feature_row(
         "Arrival_hour": arr_dt.hour,
         "Arrival_min": arr_dt.minute,
         "Duration_mins": duration_mins,
-        "Airline": airline,
+        "Airline": model_airline,
         "Source": source_clean,
         "Destination": dest_clean,
         "Route": dataset_route,
@@ -700,10 +710,10 @@ def predict_fare(payload: FlightPredictionRequest, current_user: Optional[dict] 
         dep_hour = dep_dt.hour
         journey_weekday = j_date.weekday()
 
-        if payload.airline in ["Jet Airways", "Jet Airways Business", "Vistara", "Vistara Premium economy"]:
+        if payload.airline in ["Jet Airways", "Jet Airways Business", "Vistara", "Vistara Premium economy", "Air India"]:
             carrier_effect = round(predicted_fare * 0.16, 2)
             carrier_label = f"Full-service carrier tier ({payload.airline})"
-        elif payload.airline in ["IndiGo", "SpiceJet", "Air Asia", "GoAir"]:
+        elif payload.airline in ["IndiGo", "SpiceJet", "Air Asia", "GoAir", "Akasa Air", "Air India Express"]:
             carrier_effect = round(-predicted_fare * 0.08, 2)
             carrier_label = f"Low-cost carrier efficiency ({payload.airline})"
         else:
@@ -783,6 +793,88 @@ def predict_fare(payload: FlightPredictionRequest, current_user: Optional[dict] 
         elif journey_weekday in [1, 2]:
             insights.append("Tuesday and Wednesday departures align with the lowest historical load factors.")
 
+        # Emirates-style age category & seat selection fare breakdown
+        adult_fare = round(float(predicted_fare), 2)
+        child_fare = round(adult_fare * 0.75, 2)
+        infant_fare = round(adult_fare * 0.10, 2)
+        is_business = payload.additional_info == "Business class"
+        if payload.seat_type == "extra_legroom":
+            seat_fee_per_pax = 0.0 if is_business else 850.0
+            seat_label = "Extra Legroom / Front Row (Included)" if is_business else "Extra Legroom / Front Row Seat"
+        elif payload.seat_type == "window_aisle":
+            seat_fee_per_pax = 0.0 if is_business else 350.0
+            seat_label = "Preferred Window / Aisle (Included)" if is_business else "Preferred Window / Aisle Seat"
+        else:
+            seat_fee_per_pax = 0.0
+            seat_label = "Auto-Assigned Standard Seat"
+
+        seated_pax = payload.adults + payload.children
+        total_seat_fee = round(seat_fee_per_pax * seated_pax, 2)
+        total_trip_fare = round(
+            (payload.adults * adult_fare)
+            + (payload.children * child_fare)
+            + (payload.infants * infant_fare)
+            + total_seat_fee,
+            2,
+        )
+
+        # Plain-English "What You're Paying For" value drivers
+        value_drivers = []
+        if is_business:
+            value_drivers.append({
+                "title": "Business Class Cabin & Priority",
+                "detail": "Includes wide recliner seating, priority check-in, lounge access, hot meals, and 25–35 kg check-in baggage.",
+            })
+        elif payload.additional_info == "No check-in baggage included":
+            value_drivers.append({
+                "title": "Hand-Baggage Only Fare",
+                "detail": "7 kg cabin bag only (zero check-in allowance) — lowest base price if traveling light.",
+            })
+        elif payload.additional_info == "In-flight meal not included":
+            value_drivers.append({
+                "title": "Saver Economy (No Meal)",
+                "detail": "Includes 15 kg check-in + 7 kg cabin bag; onboard snacks/meals are paid separately.",
+            })
+        else:
+            value_drivers.append({
+                "title": "Standard Economy Allowance",
+                "detail": "Includes 15 kg check-in baggage + 7 kg cabin bag with standard seat pitch.",
+            })
+
+        if payload.airline in ["Vistara", "Vistara Premium economy", "Air India"]:
+            value_drivers.append({
+                "title": f"Full-Service Airline ({payload.airline})",
+                "detail": "Complimentary onboard meal/beverage and higher schedule reliability vs. ultra-low-cost carriers.",
+            })
+        else:
+            value_drivers.append({
+                "title": f"Low-Cost Carrier ({payload.airline})",
+                "detail": "Point-to-point unbundled pricing — lower base ticket with optional add-ons.",
+            })
+
+        if payload.total_stops == 0:
+            value_drivers.append({
+                "title": "Non-Stop Direct Convenience",
+                "detail": "Saves 3–6 hours of layover transit time with zero baggage transfer risk.",
+            })
+        else:
+            value_drivers.append({
+                "title": f"{payload.total_stops}-Stop Layover UDF & Handling",
+                "detail": "Includes intermediate airport User Development Fees (UDF) and transit ground handling.",
+            })
+
+        if seat_fee_per_pax > 0:
+            value_drivers.append({
+                "title": seat_label,
+                "detail": f"Adds ₹{seat_fee_per_pax:,.0f} per seated passenger (₹{total_seat_fee:,.0f} total) for guaranteed seat comfort.",
+            })
+
+        if 7 <= dep_hour <= 10 or 17 <= dep_hour <= 20:
+            value_drivers.append({
+                "title": "Peak Business-Hour Demand",
+                "detail": "Morning/evening rush slots carry higher demand; shifting to Afternoon (12 PM – 4 PM) typically lowers cost.",
+            })
+
         tuned_metrics = model_metrics.get("Random Forest (Tuned Final)", {})
         return {
             "status": "success",
@@ -791,6 +883,21 @@ def predict_fare(payload: FlightPredictionRequest, current_user: Optional[dict] 
             "base_fare": inf["base_fare"],
             "calibration_factor": payload.calibration_factor,
             "predicted_fare_formatted": f"₹ {predicted_fare:,.2f}",
+            "passenger_breakdown": {
+                "adults": payload.adults,
+                "children": payload.children,
+                "infants": payload.infants,
+                "total_passengers": payload.adults + payload.children + payload.infants,
+                "adult_fare": adult_fare,
+                "child_fare": child_fare,
+                "infant_fare": infant_fare,
+                "seat_type": payload.seat_type,
+                "seat_label": seat_label,
+                "seat_fee_per_pax": seat_fee_per_pax,
+                "total_seat_fee": total_seat_fee,
+                "total_trip_fare": total_trip_fare,
+            },
+            "value_drivers": value_drivers,
             "fare_range": {
                 "low": f"₹ {band_low:,.0f}",
                 "high": f"₹ {band_high:,.0f}",

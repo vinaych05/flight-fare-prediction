@@ -319,7 +319,199 @@ body {
 }
 
 .search-bottom-row .btn-search-main {
-  min-width: 172px;
+  min-width: 152px;
+}
+
+.search-actions-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-clear-form {
+  min-height: 44px;
+  padding: 0 16px;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 9999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 150ms var(--ease), color 150ms var(--ease), background-color 150ms var(--ease);
+}
+.btn-clear-form:hover {
+  color: var(--navy);
+  border-color: var(--navy);
+  background-color: var(--bg-muted);
+}
+
+.pax-seat-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.pax-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pax-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.pax-pill select {
+  width: auto;
+  min-width: 68px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.verdict-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.08);
+  color: #FAF9F5;
+}
+
+.trip-total-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+.value-drivers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.value-driver-item {
+  padding: 12px 14px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.value-driver-item strong {
+  display: block;
+  font-size: 0.84rem;
+  color: var(--navy);
+  margin-bottom: 4px;
+}
+
+.value-driver-item span {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.faq-section {
+  margin-top: 44px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+
+.faq-list {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--border);
+}
+
+.faq-item summary {
+  padding: 14px 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after {
+  content: "+";
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+.faq-item[open] summary::after { content: "−"; }
+
+.faq-answer {
+  padding: 0 4px 16px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  max-width: 72ch;
+}
+
+.schema-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+
+.schema-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  text-align: left;
+}
+
+.schema-table th,
+.schema-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.schema-table th {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+  background: var(--bg-muted);
+}
+
+@media (max-width: 720px) {
+  .value-drivers-grid { grid-template-columns: 1fr; }
 }
 
 .field-group {
@@ -1506,7 +1698,6 @@ input.inline-select {
                   <option value="Chennai">Chennai (MAA)</option>
                   <option value="Cochin">Cochin (COK)</option>
                   <option value="Delhi">Delhi (DEL)</option>
-                  <option value="New Delhi">New Delhi (DEL)</option>
                   <option value="Hyderabad">Hyderabad (HYD)</option>
                   <option value="Kolkata">Kolkata (CCU)</option>
                   <option value="Mumbai">Mumbai (BOM)</option>
@@ -1527,7 +1718,6 @@ input.inline-select {
                   <option value="Chennai">Chennai (MAA)</option>
                   <option value="Cochin">Cochin (COK)</option>
                   <option value="Delhi">Delhi (DEL)</option>
-                  <option value="New Delhi">New Delhi (DEL)</option>
                   <option value="Hyderabad">Hyderabad (HYD)</option>
                   <option value="Kolkata">Kolkata (CCU)</option>
                   <option value="Mumbai">Mumbai (BOM)</option>
@@ -1571,7 +1761,52 @@ input.inline-select {
                 </select>
               </div>
 
-              <button type="submit" class="btn-search-main" id="btn-submit">Search Fares</button>
+              <div class="search-actions-wrap">
+                <button type="button" class="btn-clear-form" id="btn-clear-form">Clear</button>
+                <button type="submit" class="btn-search-main" id="btn-submit">Search Fares</button>
+              </div>
+            </div>
+
+            <div class="pax-seat-strip" aria-label="Passengers and Seat Preference">
+              <div class="pax-group">
+                <label class="pax-pill">
+                  Adults (12+)
+                  <select id="pax-adults" aria-label="Adults count">
+                    <option value="1" selected>1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                  </select>
+                </label>
+                <label class="pax-pill">
+                  Children (2–11, 25% off)
+                  <select id="pax-children" aria-label="Children count">
+                    <option value="0" selected>0</option>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                  </select>
+                </label>
+                <label class="pax-pill">
+                  Infants (&lt;2, 90% off)
+                  <select id="pax-infants" aria-label="Infants count">
+                    <option value="0" selected>0</option>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                  </select>
+                </label>
+              </div>
+              <label class="pax-pill">
+                Seat Selection
+                <select id="seat-type" aria-label="Seat Preference" style="min-width:190px;">
+                  <option value="auto" selected>Auto-Assigned (₹0)</option>
+                  <option value="window_aisle">Window / Aisle (+₹350)</option>
+                  <option value="extra_legroom">Extra Legroom (+₹850)</option>
+                </select>
+              </label>
             </div>
           </form>
         </section>
@@ -1667,9 +1902,15 @@ input.inline-select {
                   <div class="gauge-marker" id="gauge-marker" style="left:50%;"></div>
                 </div>
               </div>
+
+              <div class="verdict-box" id="res-verdict-box" style="display:none;"></div>
             </div>
 
             <div class="ticket-body">
+              <div class="trip-total-strip" id="trip-total-strip" style="display:none;">
+                <span id="trip-total-label">Total Trip Fare</span>
+                <strong class="tabular" style="color:var(--navy);font-size:0.98rem;" id="trip-total-amount">₹0</strong>
+              </div>
               <!-- Flight Timeline -->
               <div class="timeline-row">
                 <div>
@@ -1739,8 +1980,62 @@ input.inline-select {
               </div>
               <div class="airline-list" id="airline-compare-list"></div>
             </div>
+
+            <div id="value-drivers-section" style="display:none;">
+              <div class="section-bar">
+                <h2>What You're Paying For</h2>
+                <span style="font-size:0.8rem;color:var(--ink-secondary);">Transparent fare &amp; service breakdown</span>
+              </div>
+              <div class="value-drivers-grid" id="value-drivers-grid"></div>
+            </div>
           </div>
         </div>
+
+        <!-- Frequently Asked Questions -->
+        <section class="faq-section" id="faq-section">
+          <div class="section-bar">
+            <h2>Frequently Asked Questions</h2>
+            <span style="font-size:0.8rem;color:var(--ink-secondary);">How FareLens estimates fares &amp; protects your data</span>
+          </div>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>How does FareLens calculate the Fair-Price Range (Low–High)?</summary>
+              <div class="faq-answer">
+                Our Random Forest ensemble runs 250 decision trees in parallel. The main estimate is the calibrated ensemble mean, while the Low and High bounds reflect the 15th to 85th percentile spread across those trees for your exact route, carrier, stops, and departure window.
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary>Why are prices different for Adults, Children, and Infants?</summary>
+              <div class="faq-answer">
+                Following standard domestic &amp; international airline fare rules (like IndiGo, Air India, and Emirates), Adults (12+) pay 100% of the ticket fare, Children (2–11) receive a 25% base-fare discount (75% of adult fare) with their own seat, and lap Infants (&lt;2) pay 10% without a separate seat.
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary>What am I paying extra for when a fare is marked "Peak Demand" or Business Class?</summary>
+              <div class="faq-answer">
+                High fares come from four drivers shown in <strong>What You're Paying For</strong>: cabin class perks (priority check-in, lounge access, 25–35 kg baggage in Business), Full-Service carrier meals/pitch, morning/evening corporate rush slots, or extra-legroom seat fees.
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary>How do I know whether to book now or wait?</summary>
+              <div class="faq-answer">
+                Check the <strong>Book Now vs. Wait</strong> verdict inside the ticket card along with the <strong>Flexible 7-Day Fares</strong> strip. If your date is above the weekly average, sign in and click <strong>Track Alert</strong> to save a target rupee price in your Watchlist.
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary>Are defunct airlines like Jet Airways or GoAir removed?</summary>
+              <div class="faq-answer">
+                Yes. Defunct 2019 carriers are hidden from the search dropdown so you only compare active Indian domestic carriers (IndiGo, Air India, Air India Express, Akasa Air, SpiceJet, and Vistara).
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary>How is my account and Watchlist data stored?</summary>
+              <div class="faq-answer">
+                All user accounts, search logs, and Watchlist alerts are persisted in a normalized <strong>MySQL 8.0 (3NF)</strong> cloud database (<code>flight_fare_db</code>) with salted PBKDF2-HMAC-SHA256 password hashing and JWT Role-Based Access Control (RBAC).
+              </div>
+            </details>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -1881,6 +2176,8 @@ input.inline-select {
             </select>
             <button type="submit" class="btn-dark">Add Carrier</button>
           </form>
+
+          <div class="schema-table-wrap" id="admin-mysql-schema-box" style="margin-bottom:20px;"></div>
 
           <div class="trip-list" id="admin-users-list"></div>
         </section>
@@ -2036,6 +2333,8 @@ document.addEventListener("DOMContentLoaded", () => {
     "Vistara Premium economy": "UK",
     "Multiple carriers Premium economy": "MC",
     Trujet: "2T",
+    "Akasa Air": "QP",
+    "Air India Express": "IX",
   };
   let lastPrediction = null;
   let lastPayload = null;
@@ -2575,10 +2874,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
       (catalogData.airlines || []).forEach((a) => {
         if (a.carrier_code) carrierCodeMap[a.airline_name] = a.carrier_code;
-        const opt = document.createElement("option");
-        opt.value = a.airline_name;
-        opt.textContent = a.airline_name;
-        airlineSelect.appendChild(opt);
+        if (!a.is_historical) {
+          const opt = document.createElement("option");
+          opt.value = a.airline_name;
+          opt.textContent = a.carrier_code ? `${a.airline_name} (${a.carrier_code})` : a.airline_name;
+          airlineSelect.appendChild(opt);
+        }
 
         if (filterAirlineSelect) {
           const opt2 = document.createElement("option");
@@ -2692,6 +2993,20 @@ document.addEventListener("DOMContentLoaded", () => {
     return Boolean(val) && val < getTodayIsoLocal(0);
   }
 
+  const paxAdultsEl = document.getElementById("pax-adults");
+  const paxChildrenEl = document.getElementById("pax-children");
+  const paxInfantsEl = document.getElementById("pax-infants");
+  const seatTypeEl = document.getElementById("seat-type");
+
+  function getPaxSeatPayload() {
+    return {
+      adults: parseInt(paxAdultsEl?.value || "1", 10),
+      children: parseInt(paxChildrenEl?.value || "0", 10),
+      infants: parseInt(paxInfantsEl?.value || "0", 10),
+      seat_type: seatTypeEl?.value || "auto",
+    };
+  }
+
   function scheduleLiveUpdate() {
     if (!lastPayload && resultsWorkspace.style.display === "none") return;
     clearTimeout(liveUpdateTimer);
@@ -2726,6 +3041,7 @@ document.addEventListener("DOMContentLoaded", () => {
         route_path: null,
         additional_info: additionalInfoSelect.value,
         calibration_factor: MODERN_INDEX_MULTIPLIER,
+        ...getPaxSeatPayload(),
         notes: null,
       }, true);
     }, 450);
@@ -2745,6 +3061,33 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   airlineSelect.addEventListener("change", () => { syncPlaceholderStyling(); scheduleLiveUpdate(); });
   additionalInfoSelect.addEventListener("change", () => { syncPlaceholderStyling(); scheduleLiveUpdate(); });
+  [paxAdultsEl, paxChildrenEl, paxInfantsEl, seatTypeEl].forEach((el) => {
+    el?.addEventListener("change", () => scheduleLiveUpdate());
+  });
+
+  document.getElementById("btn-clear-form")?.addEventListener("click", () => {
+    clearTimeout(liveUpdateTimer);
+    activeSearchSeq++;
+    sourceSelect.value = "";
+    destinationSelect.value = "";
+    journeyDateInput.value = "";
+    totalStopsSelect.value = "";
+    airlineSelect.value = "";
+    additionalInfoSelect.value = "";
+    if (paxAdultsEl) paxAdultsEl.value = "1";
+    if (paxChildrenEl) paxChildrenEl.value = "0";
+    if (paxInfantsEl) paxInfantsEl.value = "0";
+    if (seatTypeEl) seatTypeEl.value = "auto";
+    prevSource = "";
+    prevDest = "";
+    lastPayload = null;
+    lastPrediction = null;
+    document.querySelectorAll(".field-error").forEach((el) => el.classList.remove("field-error"));
+    resultsWorkspace.style.display = "none";
+    skeletonView.style.display = "none";
+    if (landingShowcase) landingShowcase.style.display = "grid";
+    syncPlaceholderStyling();
+  });
 
   // ---- Execute Search & Render Boarding Pass + Comparators ----
   async function executeEstimation(payload, saveHistory = true) {
@@ -2817,6 +3160,49 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         guidanceEl.textContent = "Peak Demand";
         guidanceEl.className = "guidance-label guidance-high";
+      }
+
+      // Book Now vs. Wait Decision Verdict
+      const verdictBox = document.getElementById("res-verdict-box");
+      if (verdictBox) {
+        verdictBox.style.display = "block";
+        const bestDaySave = dData && dData.potential_savings > 0 ? dData.potential_savings : 0;
+        const bestWinSave = wData && wData.potential_savings > 0 ? wData.potential_savings : 0;
+        if (pctPos <= 40 && bestDaySave === 0) {
+          verdictBox.innerHTML = `<strong>Verdict: Book Now</strong> &middot; This is near the lowest fare on this corridor.`;
+        } else if (bestDaySave > 0 || bestWinSave > 0) {
+          const tipAmt = Math.max(bestDaySave, bestWinSave);
+          verdictBox.innerHTML = `<strong>Verdict: Compare or Track</strong> &middot; You can save up to <strong>₹${tipAmt.toLocaleString("en-IN")}</strong> by shifting day/time or setting a Watchlist alert.`;
+        } else {
+          verdictBox.innerHTML = `<strong>Verdict: Fair Market Rate</strong> &middot; Typical pricing for this carrier and timing.`;
+        }
+      }
+
+      // Emirates-style Passenger Age & Seat Total Strip
+      const paxStrip = document.getElementById("trip-total-strip");
+      const pax = result.passenger_breakdown;
+      if (paxStrip && pax && (pax.total_passengers > 1 || pax.total_seat_fee > 0)) {
+        paxStrip.style.display = "flex";
+        const parts = [`${pax.adults} Adult${pax.adults > 1 ? "s" : ""}`];
+        if (pax.children > 0) parts.push(`${pax.children} Child${pax.children > 1 ? "ren" : ""} (25% off)`);
+        if (pax.infants > 0) parts.push(`${pax.infants} Infant${pax.infants > 1 ? "s" : ""} (90% off)`);
+        if (pax.total_seat_fee > 0) parts.push(`${pax.seat_label} (+₹${Math.round(pax.total_seat_fee).toLocaleString("en-IN")})`);
+        document.getElementById("trip-total-label").textContent = `Total (${parts.join(", ")})`;
+        document.getElementById("trip-total-amount").textContent = `₹${Math.round(pax.total_trip_fare).toLocaleString("en-IN")}`;
+      } else if (paxStrip) {
+        paxStrip.style.display = "none";
+      }
+
+      // What You're Paying For (Value Drivers)
+      const vdSec = document.getElementById("value-drivers-section");
+      const vdGrid = document.getElementById("value-drivers-grid");
+      if (vdSec && vdGrid && Array.isArray(result.value_drivers) && result.value_drivers.length) {
+        vdSec.style.display = "block";
+        vdGrid.innerHTML = result.value_drivers
+          .map((v) => `<div class="value-driver-item"><strong>${escapeHtml(v.title)}</strong><span>${escapeHtml(v.detail)}</span></div>`)
+          .join("");
+      } else if (vdSec) {
+        vdSec.style.display = "none";
       }
 
       // Honest Window Timeline: Departure Window + Travel Duration = Computed Arrival Window
@@ -3005,6 +3391,7 @@ document.addEventListener("DOMContentLoaded", () => {
         route_path: null,
         additional_info: additionalInfoSelect.value,
         calibration_factor: MODERN_INDEX_MULTIPLIER,
+        ...getPaxSeatPayload(),
         notes: null,
       }, true);
     });
@@ -3055,6 +3442,7 @@ document.addEventListener("DOMContentLoaded", () => {
       route_path: null,
       additional_info: additionalInfoSelect.value,
       calibration_factor: MODERN_INDEX_MULTIPLIER,
+      ...getPaxSeatPayload(),
       notes: null,
     }, true);
   });
@@ -3465,8 +3853,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function loadAdminUsers() {
     const listEl = document.getElementById("admin-users-list");
+    const schemaBox = document.getElementById("admin-mysql-schema-box");
     if (!listEl || !currentUser || currentUser.role !== "Admin") return;
     listEl.innerHTML = '<div class="trip-empty">Loading stakeholder accounts...</div>';
+    if (schemaBox) {
+      try {
+        const dbInfo = await safeFetchJson("/api/db-status");
+        const rowsHtml = (dbInfo.schema_tables || [])
+          .map(
+            (t) => `
+            <tr>
+              <td><strong class="font-mono">${escapeHtml(t.table)}</strong></td>
+              <td class="font-mono">${escapeHtml(t.pk)}</td>
+              <td>${escapeHtml(t.fks)}</td>
+              <td class="tabular" style="font-weight:700;">${t.rows}</td>
+            </tr>`
+          )
+          .join("");
+        schemaBox.innerHTML = `
+          <div style="padding:10px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="font-size:0.82rem;color:var(--navy);">${escapeHtml(dbInfo.database_engine)} &middot; ${escapeHtml(dbInfo.database_name)}</strong>
+            <span style="font-size:0.75rem;color:var(--ink-secondary);">${escapeHtml(dbInfo.normalization)}</span>
+          </div>
+          <table class="schema-table">
+            <thead><tr><th>Table (3NF)</th><th>Primary Key</th><th>Foreign Keys / Role</th><th>Rows</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>`;
+      } catch {}
+    }
     try {
       const { users } = await safeFetchJson("/api/admin/users", { headers: authHeaders() });
       if (!users.length) {

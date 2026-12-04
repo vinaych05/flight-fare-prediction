@@ -216,7 +216,7 @@ def seed_master_data(force: bool = False):
                 al_cnt = int(cur.fetchone()["cnt"])
                 cur.execute("SELECT COUNT(*) AS cnt FROM users")
                 us_cnt = int(cur.fetchone()["cnt"])
-                if ap_cnt >= 7 and al_cnt >= 12 and us_cnt >= 3:
+                if ap_cnt >= 7 and al_cnt >= 14 and us_cnt >= 3:
                     return
 
             airports = [
@@ -250,6 +250,8 @@ def seed_master_data(force: bool = False):
                 ("Jet Airways Business", "9W-BUS", "Business Class"),
                 ("Vistara Premium economy", "UK-PE", "Premium Economy"),
                 ("Trujet", "2T", "Regional (Historical 2019)"),
+                ("Akasa Air", "QP", "Low-Cost Carrier"),
+                ("Air India Express", "IX", "Low-Cost Carrier"),
             ]
             for name, code, tier in airlines:
                 cur.execute(
@@ -421,6 +423,16 @@ def get_airports_list() -> List[Dict[str, Any]]:
     ]
 
 
+HISTORICAL_CARRIERS = {
+    "Jet Airways",
+    "Jet Airways Business",
+    "GoAir",
+    "Trujet",
+    "Multiple carriers",
+    "Multiple carriers Premium economy",
+}
+
+
 def get_airlines_list() -> List[Dict[str, Any]]:
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -434,6 +446,7 @@ def get_airlines_list() -> List[Dict[str, Any]]:
             "airline_name": r["airline_name"],
             "carrier_code": r.get("carrier_code", ""),
             "tier": r.get("airline_tier", "Standard"),
+            "is_historical": r["airline_name"] in HISTORICAL_CARRIERS or "Historical" in r.get("airline_tier", ""),
         }
         for r in rows
     ]
