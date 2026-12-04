@@ -2001,37 +2001,37 @@ input.inline-select {
             <details class="faq-item">
               <summary>How does FareLens calculate the Fair-Price Range (Low–High)?</summary>
               <div class="faq-answer">
-                Our Random Forest ensemble runs 250 decision trees in parallel. The main estimate is the calibrated ensemble mean, while the Low and High bounds reflect the 15th to 85th percentile spread across those trees for your exact route, carrier, stops, and departure window.
+                We compare thousands of historical Indian flights for your exact route, airline, stops, and time of day. The main price shows what you should expect to pay today, while the Low and High range shows the normal cheapest-to-busiest prices on that route so you can spot overpriced tickets right away.
               </div>
             </details>
             <details class="faq-item">
               <summary>Why are prices different for Adults, Children, and Infants?</summary>
               <div class="faq-answer">
-                Following standard domestic &amp; international airline fare rules (like IndiGo, Air India, and Emirates), Adults (12+) pay 100% of the ticket fare, Children (2–11) receive a 25% base-fare discount (75% of adult fare) with their own seat, and lap Infants (&lt;2) pay 10% without a separate seat.
+                Following standard airline rules (like IndiGo, Air India, and Emirates), Adults (12+) pay the full fare, Children (2–11) get a 25% discount with their own seat, and lap Infants (&lt;2) pay 10% without a separate seat.
               </div>
             </details>
             <details class="faq-item">
               <summary>What am I paying extra for when a fare is marked "Peak Demand" or Business Class?</summary>
               <div class="faq-answer">
-                High fares come from four drivers shown in <strong>What You're Paying For</strong>: cabin class perks (priority check-in, lounge access, 25–35 kg baggage in Business), Full-Service carrier meals/pitch, morning/evening corporate rush slots, or extra-legroom seat fees.
+                Higher fares come from four things shown in <strong>What You're Paying For</strong>: Business Class perks (priority check-in, lounge access, 25–35 kg baggage), Full-Service carrier meals, busy morning or evening rush hours, or extra-legroom seat selection.
               </div>
             </details>
             <details class="faq-item">
               <summary>How do I know whether to book now or wait?</summary>
               <div class="faq-answer">
-                Check the <strong>Book Now vs. Wait</strong> verdict inside the ticket card along with the <strong>Flexible 7-Day Fares</strong> strip. If your date is above the weekly average, sign in and click <strong>Track Alert</strong> to save a target rupee price in your Watchlist.
+                Check the <strong>Verdict</strong> inside the ticket card and the <strong>Flexible 7-Day Fares</strong> strip. If nearby days or afternoon slots are cheaper, you can switch in one click—or sign in and click <strong>Track Alert</strong> to save your target price in your Watchlist.
               </div>
             </details>
             <details class="faq-item">
-              <summary>Are defunct airlines like Jet Airways or GoAir removed?</summary>
+              <summary>Can I book tickets directly on FareLens?</summary>
               <div class="faq-answer">
-                Yes. Defunct 2019 carriers are hidden from the search dropdown so you only compare active Indian domestic carriers (IndiGo, Air India, Air India Express, Akasa Air, SpiceJet, and Vistara).
+                FareLens is a fare guide and price-comparison tool, not a ticket booking site. Use it to check if a price is fair and find the cheapest day, time slot, and airline before you book on your preferred airline or travel app.
               </div>
             </details>
             <details class="faq-item">
-              <summary>How is my account and Watchlist data stored?</summary>
+              <summary>Is my account and Watchlist data safe?</summary>
               <div class="faq-answer">
-                All user accounts, search logs, and Watchlist alerts are persisted in a normalized <strong>MySQL 8.0 (3NF)</strong> cloud database (<code>flight_fare_db</code>) with salted PBKDF2-HMAC-SHA256 password hashing and JWT Role-Based Access Control (RBAC).
+                Yes. Your account details, saved searches, and price alerts are stored securely in our cloud MySQL database, and your password is always encrypted—never saved as plain text.
               </div>
             </details>
           </div>
