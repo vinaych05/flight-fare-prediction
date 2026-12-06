@@ -1662,12 +1662,14 @@ input.inline-select {
         <button type="button" class="tab-btn active" data-tab="tab-estimator">Search Flights</button>
         <button type="button" class="tab-btn" data-tab="tab-eda">Price Insights</button>
         <button type="button" class="tab-btn" data-tab="tab-history">Watchlist &amp; History</button>
+        <button type="button" class="tab-btn" data-tab="tab-admin" id="nav-tab-admin" style="display:none;">Admin</button>
       </nav>
 
       <div class="topbar-auth">
-        <span class="user-chip" id="header-user-chip"></span>
-        <button type="button" class="btn-outline" id="btn-open-auth">Sign In</button>
-        <button type="button" class="btn-dark" id="btn-open-register">Create Account</button>
+        <span class="user-chip" id="auth-loading-chip" style="display:inline-flex;opacity:0.7;">Checking session…</span>
+        <span class="user-chip" id="header-user-chip" style="display:none;"></span>
+        <button type="button" class="btn-outline" id="btn-open-auth" style="display:none;">Sign In</button>
+        <button type="button" class="btn-dark" id="btn-open-register" style="display:none;">Create Account</button>
         <button type="button" class="btn-outline" id="btn-sign-out" style="display:none;">Sign Out</button>
       </div>
     </div>
@@ -1947,9 +1949,15 @@ input.inline-select {
                   <span style="font-size:0.8rem;color:var(--ink-secondary);">Sign in to track price drops on this route.</span>
                   <button type="button" class="btn-outline" id="btn-watchlist-signin">Sign In</button>
                 </div>
-                <div id="watchlist-auth-controls" class="alert-input-row" style="display:none;">
-                  <input type="number" id="watchlist-target-input" placeholder="Target ₹" aria-label="Target price in INR">
-                  <button type="button" class="btn-dark" id="btn-save-watchlist" style="min-width:128px;">Track Alert</button>
+                <div id="watchlist-auth-controls" class="alert-input-row" style="display:none;flex-direction:column;align-items:stretch;gap:6px;">
+                  <label for="watchlist-target-input" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-secondary);">Target Price (₹)</label>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <div style="position:relative;flex:1;">
+                      <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--ink-secondary);pointer-events:none;">₹</span>
+                      <input type="number" id="watchlist-target-input" placeholder="e.g. 4200" aria-label="Target price in INR" style="padding-left:24px;">
+                    </div>
+                    <button type="button" class="btn-dark" id="btn-save-watchlist" style="min-width:128px;">Track Alert</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2051,7 +2059,7 @@ input.inline-select {
           <div class="summary-metric">
             <div class="m-lbl">Routes Analyzed</div>
             <div class="m-val tabular" id="eda-clean-records">--</div>
-            <div class="m-sub">Verified domestic itineraries</div>
+            <div class="m-sub">Historical benchmark dataset (10,462 flights)</div>
           </div>
           <div class="summary-metric">
             <div class="m-lbl">Average Ticket Fare</div>
@@ -2070,11 +2078,19 @@ input.inline-select {
           </div>
         </div>
 
+        <div class="toolbar" style="margin-bottom:20px;">
+          <select id="eda-carrier-scope" aria-label="Carrier scope" style="max-width:260px;">
+            <option value="active">Active 2026 Carriers Only</option>
+            <option value="all">All Historical Dataset Carriers</option>
+          </select>
+          <button type="button" class="btn-outline" id="btn-export-insights-csv" style="display:none;">Export Insights CSV</button>
+        </div>
+
         <div class="insights-columns">
           <div class="insights-col">
             <section class="clean-panel">
               <h3>Average Fare by Airline</h3>
-              <p class="sub">Typical one-way Economy prices across major Indian carriers.</p>
+              <p class="sub">Historical benchmark one-way fares (hover bars for exact sample counts).</p>
               <div id="eda-airline-list"></div>
             </section>
 
@@ -2099,6 +2115,17 @@ input.inline-select {
             </section>
           </div>
         </div>
+
+        <!-- Analyst-Only Model Benchmarks Panel -->
+        <section class="panel-section" id="analyst-benchmarks-panel" style="display:none;margin-top:28px;">
+          <div class="section-bar">
+            <div>
+              <h2>Analyst Model Benchmarks (MySQL Registry)</h2>
+              <p style="font-size:0.82rem;color:var(--ink-secondary);">Read-only ML evaluation metrics across trained algorithms (R², MAE, RMSE, Cross-Validation).</p>
+            </div>
+          </div>
+          <div class="schema-table-wrap" id="analyst-benchmarks-table"></div>
+        </section>
       </div>
     </section>
 
@@ -2154,13 +2181,25 @@ input.inline-select {
           </div>
 
           <div class="trip-list" id="history-list"></div>
+          <div id="history-load-more-wrap" style="display:none;margin-top:16px;text-align:center;">
+            <button type="button" class="btn-outline" id="btn-load-more-history">Load More Searches</button>
+          </div>
         </section>
+      </div>
+    </section>
 
-        <!-- Role-Gated Admin Console (Completely Hidden for Guests, Travelers, and Analysts) -->
-        <section class="panel-section" id="admin-rbac-panel" style="display:none;">
+    <!-- ==================== TAB 4: ADMIN RBAC & MYSQL CONSOLE ==================== -->
+    <section class="tab-panel" id="tab-admin">
+      <div class="page-shell page-shell-padded">
+        <div class="hero-header">
+          <h1 class="hero-title">Admin RBAC &amp; MySQL Console.</h1>
+          <p class="hero-subtitle">Manage stakeholder roles, register domestic carriers, and inspect live MySQL 3NF tables.</p>
+        </div>
+
+        <section class="panel-section" id="admin-rbac-panel">
           <div class="section-bar">
             <div>
-              <h2>Admin RBAC &amp; Carrier Management</h2>
+              <h2>Stakeholder Roles &amp; Carrier Management</h2>
               <p style="font-size:0.82rem;color:var(--ink-secondary);">Manage stakeholder access roles and register domestic carriers in MySQL.</p>
             </div>
             <button type="button" class="btn-outline" id="btn-refresh-admin-users">Refresh Users</button>
@@ -2174,7 +2213,7 @@ input.inline-select {
               <option value="Full-Service">Full-Service</option>
               <option value="Regional">Regional</option>
             </select>
-            <button type="submit" class="btn-dark">Add Carrier</button>
+            <button type="submit" class="btn-dark" id="btn-admin-add-airline">Add Carrier</button>
           </form>
 
           <div class="schema-table-wrap" id="admin-mysql-schema-box" style="margin-bottom:20px;"></div>
@@ -2224,7 +2263,10 @@ input.inline-select {
             </button>
           </div>
         </div>
-        <button type="submit" class="btn-search-main" style="width:100%;">Sign In</button>
+        <div style="display:flex;justify-content:flex-end;margin-top:-4px;">
+          <button type="button" class="btn-link-inline" id="btn-forgot-password" style="font-size:0.78rem;">Forgot password?</button>
+        </div>
+        <button type="submit" class="btn-search-main" id="btn-login-submit" style="width:100%;">Sign In</button>
         <p class="auth-switch-footer">New to FareLens? <button type="button" class="btn-link-inline" id="btn-switch-to-register">Create account</button></p>
       </form>
     </div>
@@ -2369,8 +2411,20 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ---- Helpers ----
-  async function safeFetchJson(url, options = {}) {
-    const resp = await fetch(url, options);
+  async function safeFetchJson(url, options = {}, timeoutMs = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let resp;
+    try {
+      resp = await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Request timed out. Please retry.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
     const contentType = resp.headers.get("content-type") || "";
     const data = contentType.includes("application/json")
       ? await resp.json().catch(() => ({}))
@@ -2389,6 +2443,10 @@ document.addEventListener("DOMContentLoaded", () => {
       throw new Error(msg);
     }
     return data;
+  }
+
+  function renderSkeletonRows(count = 3) {
+    return Array.from({ length: count }, () => '<div class="skeleton-box" style="height:68px;margin-bottom:10px;"></div>').join("");
   }
 
   function escapeHtml(str) {
@@ -2567,8 +2625,9 @@ document.addEventListener("DOMContentLoaded", () => {
     window.scrollTo({ top: 0, behavior: "instant" });
     if (tabId === "tab-eda") loadEdaAnalytics();
     if (tabId === "tab-history") {
-      loadAlerts();
-      loadHistory();
+      Promise.all([loadAlerts(), loadHistory(false)]);
+    }
+    if (tabId === "tab-admin") {
       loadAdminUsers();
     }
   }
@@ -2687,33 +2746,67 @@ document.addEventListener("DOMContentLoaded", () => {
   regPwInput?.addEventListener("input", refreshPwHints);
   regPwConfirmInput?.addEventListener("input", refreshPwHints);
 
+  let cachedAlerts = null;
+  let cachedHistory = null;
+  let cachedEda = null;
+  let cachedBenchmarks = null;
+  let historyOffset = 0;
+
+  function resetClientStateOnAuthChange() {
+    clearTimeout(liveUpdateTimer);
+    activeSearchSeq++;
+    if (fareForm) fareForm.reset();
+    if (paxAdultsEl) paxAdultsEl.value = "1";
+    if (paxChildrenEl) paxChildrenEl.value = "0";
+    if (paxInfantsEl) paxInfantsEl.value = "0";
+    if (seatTypeEl) seatTypeEl.value = "auto";
+    prevSource = "";
+    prevDest = "";
+    lastPayload = null;
+    lastPrediction = null;
+    cachedAlerts = null;
+    cachedHistory = null;
+    cachedBenchmarks = null;
+    historyOffset = 0;
+    const fs = document.getElementById("filter-search");
+    const fa = document.getElementById("filter-airline");
+    if (fs) fs.value = "";
+    if (fa) fa.value = "";
+    if (resultsWorkspace) resultsWorkspace.style.display = "none";
+    if (skeletonView) skeletonView.style.display = "none";
+    if (landingShowcase) landingShowcase.style.display = "grid";
+    syncPlaceholderStyling();
+    switchTab("tab-estimator");
+  }
+
   // ---- Auth ----
   function updateAuthUI() {
+    const authLoadingChip = document.getElementById("auth-loading-chip");
     const myOnlyLabel = document.getElementById("filter-my-only-wrap");
     const myOnlyCheckbox = document.getElementById("filter-my-only");
-    const adminPanel = document.getElementById("admin-rbac-panel");
+    const navAdminTab = document.getElementById("nav-tab-admin");
+    if (authLoadingChip) authLoadingChip.style.display = "none";
     if (currentUser) {
-      userChip.textContent = `${currentUser.full_name.split(" ")[0]} · ${currentUser.role}`;
+      const firstName = (currentUser.full_name || "").split(" ")[0].trim();
+      userChip.textContent = firstName.toLowerCase() === currentUser.role.toLowerCase()
+        ? currentUser.role
+        : `${firstName} · ${currentUser.role}`;
       userChip.style.display = "inline-flex";
       btnOpenAuth.style.display = "none";
       if (btnOpenRegister) btnOpenRegister.style.display = "none";
       btnSignOut.style.display = "inline-flex";
-      if (myOnlyLabel) myOnlyLabel.style.display = "inline-flex";
-      if (myOnlyCheckbox && (currentUser.role === "Analyst" || currentUser.role === "Admin")) {
-        myOnlyCheckbox.checked = false;
-      } else if (myOnlyCheckbox) {
-        myOnlyCheckbox.checked = true;
-      }
-      if (adminPanel) {
-        adminPanel.style.display = currentUser.role === "Admin" ? "block" : "none";
-      }
+
+      const isElevated = currentUser.role === "Analyst" || currentUser.role === "Admin";
+      if (myOnlyLabel) myOnlyLabel.style.display = isElevated ? "inline-flex" : "none";
+      if (myOnlyCheckbox) myOnlyCheckbox.checked = !isElevated;
+      if (navAdminTab) navAdminTab.style.display = currentUser.role === "Admin" ? "inline-flex" : "none";
     } else {
       userChip.style.display = "none";
       btnOpenAuth.style.display = "inline-flex";
       if (btnOpenRegister) btnOpenRegister.style.display = "inline-flex";
       btnSignOut.style.display = "none";
       if (myOnlyLabel) myOnlyLabel.style.display = "none";
-      if (adminPanel) adminPanel.style.display = "none";
+      if (navAdminTab) navAdminTab.style.display = "none";
     }
     updateWatchlistControls();
   }
@@ -2756,7 +2849,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function performLogin(email, password) {
     const errEl = document.getElementById("login-error-msg");
+    const loginBtn = document.getElementById("btn-login-submit");
     if (errEl) errEl.textContent = "";
+    if (loginBtn) {
+      loginBtn.disabled = true;
+      loginBtn.textContent = "Signing in…";
+    }
     try {
       const data = await safeFetchJson("/api/auth/login", {
         method: "POST",
@@ -2766,18 +2864,24 @@ document.addEventListener("DOMContentLoaded", () => {
       authToken = data.access_token;
       currentUser = data.user;
       localStorage.setItem("farelens_token", authToken);
+      resetClientStateOnAuthChange();
       updateAuthUI();
       closeModal(authModal);
       showToast(`Signed in as ${currentUser.full_name.split(" ")[0]}.`, "success");
-      if (document.getElementById("tab-history").classList.contains("active")) {
-        loadAlerts();
-        loadHistory();
-        loadAdminUsers();
-      }
     } catch (err) {
       if (errEl) errEl.textContent = err.message || "Sign in failed.";
+    } finally {
+      if (loginBtn) {
+        loginBtn.disabled = false;
+        loginBtn.textContent = "Sign In";
+      }
     }
   }
+
+  document.getElementById("btn-forgot-password")?.addEventListener("click", () => {
+    const errEl = document.getElementById("login-error-msg");
+    if (errEl) errEl.textContent = "Contact your FareLens Admin (admin@aeroprice.in) to reset your account password.";
+  });
 
   document.getElementById("login-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2855,12 +2959,9 @@ document.addEventListener("DOMContentLoaded", () => {
     currentUser = null;
     localStorage.removeItem("farelens_token");
     resetAuthForms();
+    resetClientStateOnAuthChange();
     updateAuthUI();
     showToast("Signed out.", "info");
-    if (document.getElementById("tab-history").classList.contains("active")) {
-      loadAlerts();
-      loadHistory();
-    }
   });
 
   // ---- Catalog & Schedule Sync (Zero Pre-Filled Airline) ----
@@ -3458,13 +3559,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-watchlist-signin")?.addEventListener("click", () => openAuthScreen("signin"));
 
-  document.getElementById("btn-save-watchlist")?.addEventListener("click", async () => {
+  document.getElementById("btn-save-watchlist")?.addEventListener("click", async (e) => {
     if (!currentUser || !lastPrediction || !lastPayload) return;
+    const btn = e.currentTarget;
     const targetVal = parseFloat(document.getElementById("watchlist-target-input").value);
     if (!targetVal || targetVal <= 0) {
       showToast("Enter a valid target price in INR.", "error");
       return;
     }
+    btn.disabled = true;
+    btn.textContent = "Saving…";
     try {
       await safeFetchJson("/api/alerts", {
         method: "POST",
@@ -3480,121 +3584,199 @@ document.addEventListener("DOMContentLoaded", () => {
           notes: "Price Alert",
         }),
       });
+      cachedAlerts = null;
       showToast(`Price alert saved at ₹${Math.round(targetVal).toLocaleString("en-IN")}.`, "success");
     } catch (err) {
       showToast(err.message || "Unable to save price alert.", "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Track Alert";
     }
   });
 
   // ---- Tab 2: Price Insights ----
-  let edaLoaded = false;
+  const HISTORICAL_ONLY_EDA = new Set(["Jet Airways", "Jet Airways Business", "GoAir", "Trujet", "Multiple carriers", "Multiple carriers Premium economy"]);
+
+  function renderEdaContent(eda) {
+    document.getElementById("eda-clean-records").textContent = eda.clean_records.toLocaleString("en-IN");
+    document.getElementById("eda-mean-fare").textContent = `₹${Math.round(eda.price_summary.mean * MODERN_INDEX_MULTIPLIER).toLocaleString("en-IN")}`;
+    document.getElementById("eda-median-sub").textContent = `Typical median: ₹${Math.round(eda.price_summary.median * MODERN_INDEX_MULTIPLIER).toLocaleString("en-IN")}`;
+    const minEst = Math.round(eda.price_summary.min * MODERN_INDEX_MULTIPLIER);
+    const maxEst = Math.round(eda.price_summary.max * MODERN_INDEX_MULTIPLIER);
+    document.getElementById("eda-range-val").textContent = `₹${minEst.toLocaleString("en-IN")} – ₹${maxEst.toLocaleString("en-IN")}`;
+    document.getElementById("eda-acc-val").textContent = `${eda.accuracy_bands.pct_within_1000}%`;
+    document.getElementById("eda-acc-sub").textContent = `${eda.accuracy_bands.pct_within_1500}% within ₹1,500`;
+
+    const scopeVal = document.getElementById("eda-carrier-scope")?.value || "active";
+    let mainAirlines = eda.airline_stats.filter((a) => (a.count || 0) >= 50);
+    if (scopeVal === "active") {
+      const activeOnly = mainAirlines.filter((a) => !HISTORICAL_ONLY_EDA.has(a.airline));
+      if (activeOnly.length) mainAirlines = activeOnly;
+    }
+    const shownAirlines = mainAirlines.length ? mainAirlines : eda.airline_stats.slice(0, 8);
+    const maxAir = Math.max(...shownAirlines.map((a) => a.mean_fare), 1);
+    document.getElementById("eda-airline-list").innerHTML = shownAirlines
+      .map((a) => {
+        const pct = Math.max(8, Math.round((a.mean_fare / maxAir) * 100));
+        const val = Math.round(a.mean_fare * MODERN_INDEX_MULTIPLIER);
+        return `
+          <div class="trend-row" title="${escapeHtml(a.airline)}: Avg ₹${val.toLocaleString("en-IN")} across ${Number(a.count || 0).toLocaleString("en-IN")} benchmark flights">
+            <div>
+              <strong>${escapeHtml(a.airline)}</strong>
+              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%"></div></div>
+            </div>
+            <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
+          </div>`;
+      })
+      .join("");
+
+    const maxStop = Math.max(...eda.stops_stats.map((s) => s.mean_fare), 1);
+    document.getElementById("eda-stops-list").innerHTML = eda.stops_stats
+      .map((s) => {
+        const lbl = s.stops === 0 ? "Non-stop" : (s.stops === 1 ? "1 Stop" : `${s.stops} Stops`);
+        const pct = Math.max(8, Math.round((s.mean_fare / maxStop) * 100));
+        const val = Math.round(s.mean_fare * MODERN_INDEX_MULTIPLIER);
+        return `
+          <div class="trend-row" title="${escapeHtml(lbl)}: Avg ₹${val.toLocaleString("en-IN")} (${Number(s.count || 0).toLocaleString("en-IN")} flights)">
+            <div>
+              <strong>${escapeHtml(lbl)}</strong>
+              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--sage);"></div></div>
+            </div>
+            <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
+          </div>`;
+      })
+      .join("");
+
+    const edaWindowLabels = {
+      "Afternoon (11-17)": "Afternoon (11 AM – 5 PM)",
+      "Morning Rush (07-11)": "Morning Rush (7 AM – 11 AM)",
+      "Evening Peak (17-21)": "Evening Peak (5 PM – 9 PM)",
+      "Early Morning (05-07)": "Early Morning (5 AM – 7 AM)",
+      "Night / Red-Eye (21-05)": "Night / Red-Eye (9 PM – 5 AM)",
+    };
+    const maxWin = Math.max(...eda.window_stats.map((w) => w.mean_fare), 1);
+    document.getElementById("eda-window-list").innerHTML = eda.window_stats
+      .map((w) => {
+        const pct = Math.max(8, Math.round((w.mean_fare / maxWin) * 100));
+        const val = Math.round(w.mean_fare * MODERN_INDEX_MULTIPLIER);
+        const lbl = edaWindowLabels[w.window] || w.window;
+        return `
+          <div class="trend-row" title="${escapeHtml(lbl)}: Avg ₹${val.toLocaleString("en-IN")} (${Number(w.count || 0).toLocaleString("en-IN")} flights)">
+            <div>
+              <strong>${escapeHtml(lbl)}</strong>
+              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--navy);"></div></div>
+            </div>
+            <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
+          </div>`;
+      })
+      .join("");
+
+    const driverLabels = {
+      Duration: "Flight Duration",
+      Airline: "Airline Choice",
+      Additional_Info: "Cabin & Fare Rules",
+      Departure_Arrival_Time: "Departure & Arrival Window",
+      Journey_Day: "Day of Month",
+      Route: "Connecting Route",
+      Journey_Month: "Travel Season",
+      Journey_Weekday: "Day of Week",
+    };
+    const maxImp = Math.max(...eda.feature_importances.map((f) => f.importance_pct), 1);
+    document.getElementById("eda-drivers-list").innerHTML = eda.feature_importances
+      .slice(0, 6)
+      .map((f) => {
+        const pct = Math.max(8, Math.round((f.importance_pct / maxImp) * 100));
+        return `
+          <div class="trend-row" title="${escapeHtml(driverLabels[f.feature] || f.feature)}: ${Number(f.importance_pct).toFixed(1)}% model weight">
+            <div>
+              <strong>${escapeHtml(driverLabels[f.feature] || f.feature)}</strong>
+              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--navy);"></div></div>
+            </div>
+            <span class="font-mono tabular" style="font-weight:700;">${Number(f.importance_pct).toFixed(1)}%</span>
+          </div>`;
+      })
+      .join("");
+  }
+
   async function loadEdaAnalytics() {
-    if (edaLoaded) return;
-    try {
-      const { eda } = await safeFetchJson("/api/analytics");
-      edaLoaded = true;
+    const isAnalystOrAdmin = currentUser && (currentUser.role === "Analyst" || currentUser.role === "Admin");
+    const exportBtn = document.getElementById("btn-export-insights-csv");
+    const benchPanel = document.getElementById("analyst-benchmarks-panel");
+    const benchTable = document.getElementById("analyst-benchmarks-table");
+    if (exportBtn) exportBtn.style.display = isAnalystOrAdmin ? "inline-flex" : "none";
+    if (benchPanel) benchPanel.style.display = isAnalystOrAdmin ? "block" : "none";
 
-      document.getElementById("eda-clean-records").textContent = eda.clean_records.toLocaleString("en-IN");
-      document.getElementById("eda-mean-fare").textContent = `₹${Math.round(eda.price_summary.mean * MODERN_INDEX_MULTIPLIER).toLocaleString("en-IN")}`;
-      document.getElementById("eda-median-sub").textContent = `Typical median: ₹${Math.round(eda.price_summary.median * MODERN_INDEX_MULTIPLIER).toLocaleString("en-IN")}`;
-      const minEst = Math.round(eda.price_summary.min * MODERN_INDEX_MULTIPLIER);
-      const maxEst = Math.round(eda.price_summary.max * MODERN_INDEX_MULTIPLIER);
-      document.getElementById("eda-range-val").textContent = `₹${minEst.toLocaleString("en-IN")} – ₹${maxEst.toLocaleString("en-IN")}`;
-      document.getElementById("eda-acc-val").textContent = `${eda.accuracy_bands.pct_within_1000}%`;
-      document.getElementById("eda-acc-sub").textContent = `${eda.accuracy_bands.pct_within_1500}% within ₹1,500`;
+    if (!cachedEda) {
+      ["eda-airline-list", "eda-stops-list", "eda-window-list", "eda-drivers-list"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = renderSkeletonRows(3);
+      });
+      try {
+        const { eda } = await safeFetchJson("/api/analytics");
+        cachedEda = eda;
+      } catch (err) {
+        ["eda-airline-list", "eda-stops-list", "eda-window-list", "eda-drivers-list"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.innerHTML = `<div class="trip-empty">Unable to load insights. <button type="button" class="btn-link-inline" onclick="document.querySelector('[data-tab=tab-eda]').click()">Retry</button></div>`;
+        });
+        return;
+      }
+    }
+    renderEdaContent(cachedEda);
 
-      const mainAirlines = eda.airline_stats.filter((a) => (a.count || 0) >= 50);
-      const shownAirlines = mainAirlines.length ? mainAirlines : eda.airline_stats.slice(0, 8);
-      const maxAir = Math.max(...shownAirlines.map((a) => a.mean_fare), 1);
-      const outlierAir = eda.airline_stats.find((a) => a.airline === "Jet Airways Business");
-      const outlierNote = outlierAir
-        ? `<div class="insights-note">Excludes low-volume specialty cabins (e.g., ${escapeHtml(outlierAir.airline)} avg ₹${Math.round(outlierAir.mean_fare * MODERN_INDEX_MULTIPLIER).toLocaleString("en-IN")} across ${outlierAir.count} flights).</div>`
-        : "";
-      document.getElementById("eda-airline-list").innerHTML = shownAirlines
-        .map((a) => {
-          const pct = Math.max(8, Math.round((a.mean_fare / maxAir) * 100));
-          const val = Math.round(a.mean_fare * MODERN_INDEX_MULTIPLIER);
-          return `
-            <div class="trend-row">
-              <div>
-                <strong>${escapeHtml(a.airline)}</strong>
-                <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%"></div></div>
-              </div>
-              <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
-            </div>`;
-        })
-        .join("") + outlierNote;
-
-      const maxStop = Math.max(...eda.stops_stats.map((s) => s.mean_fare), 1);
-      document.getElementById("eda-stops-list").innerHTML = eda.stops_stats
-        .map((s) => {
-          const lbl = s.stops === 0 ? "Non-stop" : (s.stops === 1 ? "1 Stop" : `${s.stops} Stops`);
-          const pct = Math.max(8, Math.round((s.mean_fare / maxStop) * 100));
-          const val = Math.round(s.mean_fare * MODERN_INDEX_MULTIPLIER);
-          return `
-            <div class="trend-row">
-              <div>
-                <strong>${escapeHtml(lbl)}</strong>
-                <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--sage);"></div></div>
-              </div>
-              <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
-            </div>`;
-        })
-        .join("");
-
-      const edaWindowLabels = {
-        "Afternoon (11-17)": "Afternoon (11 AM – 5 PM)",
-        "Morning Rush (07-11)": "Morning Rush (7 AM – 11 AM)",
-        "Evening Peak (17-21)": "Evening Peak (5 PM – 9 PM)",
-        "Early Morning (05-07)": "Early Morning (5 AM – 7 AM)",
-        "Night / Red-Eye (21-05)": "Night / Red-Eye (9 PM – 5 AM)",
-      };
-      const maxWin = Math.max(...eda.window_stats.map((w) => w.mean_fare), 1);
-      document.getElementById("eda-window-list").innerHTML = eda.window_stats
-        .map((w) => {
-          const pct = Math.max(8, Math.round((w.mean_fare / maxWin) * 100));
-          const val = Math.round(w.mean_fare * MODERN_INDEX_MULTIPLIER);
-          const lbl = edaWindowLabels[w.window] || w.window;
-          return `
-            <div class="trend-row">
-              <div>
-                <strong>${escapeHtml(lbl)}</strong>
-                <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--navy);"></div></div>
-              </div>
-              <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
-            </div>`;
-        })
-        .join("");
-
-      const driverLabels = {
-        Duration: "Flight Duration",
-        Airline: "Airline Choice",
-        Additional_Info: "Cabin & Fare Rules",
-        Departure_Arrival_Time: "Departure & Arrival Window",
-        Journey_Day: "Day of Month",
-        Route: "Connecting Route",
-        Journey_Month: "Travel Season",
-        Journey_Weekday: "Day of Week",
-      };
-      const maxImp = Math.max(...eda.feature_importances.map((f) => f.importance_pct), 1);
-      document.getElementById("eda-drivers-list").innerHTML = eda.feature_importances
-        .slice(0, 6)
-        .map((f) => {
-          const pct = Math.max(8, Math.round((f.importance_pct / maxImp) * 100));
-          return `
-            <div class="trend-row">
-              <div>
-                <strong>${escapeHtml(driverLabels[f.feature] || f.feature)}</strong>
-                <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--navy);"></div></div>
-              </div>
-              <span class="font-mono tabular" style="font-weight:700;">${Number(f.importance_pct).toFixed(1)}%</span>
-            </div>`;
-        })
-        .join("");
-    } catch (err) {
-      console.error("Insights load error:", err);
+    if (isAnalystOrAdmin && benchTable) {
+      if (!cachedBenchmarks) {
+        benchTable.innerHTML = renderSkeletonRows(3);
+        try {
+          const res = await safeFetchJson("/api/analyst/benchmarks", { headers: authHeaders() });
+          cachedBenchmarks = res.benchmarks || [];
+        } catch {
+          cachedBenchmarks = [];
+        }
+      }
+      if (cachedBenchmarks.length) {
+        benchTable.innerHTML = `
+          <table class="schema-table">
+            <thead><tr><th>Model Algorithm</th><th>R² Score</th><th>MAE (₹)</th><th>RMSE (₹)</th><th>CV R² Mean</th><th>Status</th></tr></thead>
+            <tbody>
+              ${cachedBenchmarks.map((b) => `
+                <tr>
+                  <td><strong>${escapeHtml(b.model_name)}</strong></td>
+                  <td class="font-mono tabular">${(b.r2_score * 100).toFixed(2)}%</td>
+                  <td class="font-mono tabular">₹${Number(b.mae).toLocaleString("en-IN")}</td>
+                  <td class="font-mono tabular">₹${Number(b.rmse).toLocaleString("en-IN")}</td>
+                  <td class="font-mono tabular">${b.cv_r2_mean ? (b.cv_r2_mean * 100).toFixed(2) + "%" : "—"}</td>
+                  <td>${b.is_selected ? '<span class="guidance-label guidance-low">Production</span>' : "Baseline"}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>`;
+      } else {
+        benchTable.innerHTML = '<div class="trip-empty">No benchmark rows found.</div>';
+      }
     }
   }
+
+  document.getElementById("eda-carrier-scope")?.addEventListener("change", () => {
+    if (cachedEda) renderEdaContent(cachedEda);
+  });
+
+  document.getElementById("btn-export-insights-csv")?.addEventListener("click", () => {
+    if (!cachedEda) return;
+    const lines = ["Airline,Flight_Count,Avg_Fare_Calibrated_INR"];
+    (cachedEda.airline_stats || []).forEach((a) => {
+      lines.push(`"${String(a.airline).replace(/"/g, '""')}",${a.count || 0},${Math.round((a.mean_fare || 0) * MODERN_INDEX_MULTIPLIER)}`);
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "farelens_analyst_market_insights.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast("Exported Analyst Market Insights CSV.", "success");
+  });
 
   // ---- Tab 3: Watchlist & History (Clean Consumer Rows, No Admin DB Dump) ----
   function openEditDialog(ctx) {
@@ -3624,6 +3806,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("edit-modal-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!editContext) return;
+    const saveBtn = e.target.querySelector('button[type="submit"]');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving…";
+    }
     try {
       if (editContext.type === "history") {
         await safeFetchJson(`/api/history/${editContext.id}`, {
@@ -3633,7 +3820,8 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         closeModal(editModal);
         showToast("Trip note saved.", "success");
-        loadHistory();
+        cachedHistory = null;
+        loadHistory(false);
       } else {
         await safeFetchJson(`/api/alerts/${editContext.id}`, {
           method: "PATCH",
@@ -3645,14 +3833,80 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         closeModal(editModal);
         showToast("Price alert updated.", "success");
-        loadAlerts();
+        cachedAlerts = null;
+        loadAlerts(true);
       }
     } catch (err) {
       showToast(err.message || "Update failed.", "error");
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save Changes";
+      }
     }
   });
 
-  async function loadAlerts() {
+  function renderAlertsList(alerts) {
+    const listEl = document.getElementById("alerts-list");
+    if (!listEl) return;
+    if (!alerts.length) {
+      listEl.innerHTML = '<div class="trip-empty">No price alerts active yet. Search any flight and set a target fare to track drops.</div>';
+      return;
+    }
+    listEl.innerHTML = alerts
+      .map((a) => {
+        const code = carrierCodeMap[a.airline] || a.airline.slice(0, 2).toUpperCase();
+        return `
+          <div class="trip-row" data-alert-row="${a.id}">
+            <span class="airline-monogram">${escapeHtml(code)}</span>
+            <div class="trip-main">
+              <div class="trip-route-line">
+                <span class="trip-route">${escapeHtml(a.route)}</span>
+                <span class="trip-carrier-label">&middot; ${escapeHtml(a.airline)}</span>
+                <span class="guidance-label ${a.status === "Target Met" ? "guidance-low" : "guidance-mid"}">${escapeHtml(a.status)}</span>
+              </div>
+              <div class="trip-meta">Departure ${escapeHtml(formatDisplayDate(a.journey_date))}</div>
+            </div>
+            <div class="trip-fare-col">
+              <span class="trip-fare tabular">Target ₹${Math.round(a.target_fare).toLocaleString("en-IN")}</span>
+              <span class="trip-sub-fare tabular">Current ₹${Math.round(a.estimated_fare).toLocaleString("en-IN")}</span>
+            </div>
+            <div class="trip-actions">
+              <button type="button" class="btn-table btn-edit-alert" data-id="${a.id}" data-target="${a.target_fare}" data-status="${escapeHtml(a.status)}">Edit</button>
+              <button type="button" class="btn-table danger btn-del-alert" data-id="${a.id}">Remove</button>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".btn-edit-alert").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openEditDialog({ type: "alert", id: btn.dataset.id, target: btn.dataset.target, status: btn.dataset.status });
+      });
+    });
+
+    listEl.querySelectorAll(".btn-del-alert").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const aid = Number(btn.dataset.id);
+        if (!window.confirm("Remove this price alert from your Watchlist?")) return;
+        btn.disabled = true;
+        try {
+          await safeFetchJson(`/api/alerts/${aid}`, { method: "DELETE", headers: authHeaders() });
+          if (Array.isArray(cachedAlerts)) {
+            cachedAlerts = cachedAlerts.filter((x) => Number(x.id) !== aid);
+            renderAlertsList(cachedAlerts);
+          }
+          showToast("Price alert removed.", "info");
+          loadAlerts(true);
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || "Unable to remove price alert.", "error");
+        }
+      });
+    });
+  }
+
+  async function loadAlerts(forceRefresh = false) {
     const notice = document.getElementById("alerts-guest-notice");
     const listEl = document.getElementById("alerts-list");
     const refreshBtn = document.getElementById("btn-refresh-alerts");
@@ -3669,185 +3923,191 @@ document.addEventListener("DOMContentLoaded", () => {
     listEl.style.display = "block";
     if (refreshBtn) refreshBtn.style.display = "inline-flex";
 
+    if (cachedAlerts && !forceRefresh) {
+      renderAlertsList(cachedAlerts);
+    } else {
+      listEl.innerHTML = renderSkeletonRows(2);
+    }
+
     try {
       const { alerts } = await safeFetchJson("/api/alerts", { headers: authHeaders() });
-      if (!alerts.length) {
-        listEl.innerHTML = '<div class="trip-empty">No price alerts active yet. Search any flight and set a target fare to track drops.</div>';
-        return;
-      }
-      listEl.innerHTML = alerts
-        .map((a) => {
-          const code = carrierCodeMap[a.airline] || a.airline.slice(0, 2).toUpperCase();
-          return `
-            <div class="trip-row">
-              <span class="airline-monogram">${escapeHtml(code)}</span>
-              <div class="trip-main">
-                <div class="trip-route-line">
-                  <span class="trip-route">${escapeHtml(a.route)}</span>
-                  <span class="trip-carrier-label">&middot; ${escapeHtml(a.airline)}</span>
-                  <span class="guidance-label ${a.status === "Target Met" ? "guidance-low" : "guidance-mid"}">${escapeHtml(a.status)}</span>
-                </div>
-                <div class="trip-meta">Departure ${escapeHtml(formatDisplayDate(a.journey_date))}</div>
-              </div>
-              <div class="trip-fare-col">
-                <span class="trip-fare tabular">Target ₹${Math.round(a.target_fare).toLocaleString("en-IN")}</span>
-                <span class="trip-sub-fare tabular">Current ₹${Math.round(a.estimated_fare).toLocaleString("en-IN")}</span>
-              </div>
-              <div class="trip-actions">
-                <button type="button" class="btn-table btn-edit-alert" data-id="${a.id}" data-target="${a.target_fare}" data-status="${escapeHtml(a.status)}">Edit</button>
-                <button type="button" class="btn-table danger btn-del-alert" data-id="${a.id}">Remove</button>
-              </div>
-            </div>`;
-        })
-        .join("");
-
-      listEl.querySelectorAll(".btn-edit-alert").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          openEditDialog({ type: "alert", id: btn.dataset.id, target: btn.dataset.target, status: btn.dataset.status });
-        });
-      });
-
-      listEl.querySelectorAll(".btn-del-alert").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          try {
-            await safeFetchJson(`/api/alerts/${btn.dataset.id}`, { method: "DELETE", headers: authHeaders() });
-            showToast("Price alert removed.", "info");
-            loadAlerts();
-          } catch (err) {
-            showToast(err.message || "Unable to remove price alert.", "error");
-          }
-        });
-      });
+      cachedAlerts = alerts;
+      renderAlertsList(alerts);
     } catch (err) {
+      if (!cachedAlerts) {
+        listEl.innerHTML = `<div class="trip-empty">${escapeHtml(err.message || "Unable to load watchlist.")} <button type="button" class="btn-link-inline" id="btn-retry-alerts">Retry</button></div>`;
+        document.getElementById("btn-retry-alerts")?.addEventListener("click", () => loadAlerts(true));
+      }
       showToast(err.message || "Unable to load watchlist.", "error");
     }
   }
 
-  async function loadHistory() {
+  let historyRowsState = [];
+
+  function renderHistoryRows(rowsToRender) {
     const listEl = document.getElementById("history-list");
-    if (listEl) listEl.innerHTML = '<div class="trip-empty">Loading recent searches...</div>';
+    if (!listEl) return;
+    if (!rowsToRender.length) {
+      listEl.innerHTML = currentUser
+        ? '<div class="trip-empty">No saved searches match your filter.</div>'
+        : '<div class="trip-empty">Your flight searches from this session will appear here. Search a route on the first tab or sign in to view saved trips.</div>';
+      return;
+    }
+
+    listEl.innerHTML = rowsToRender
+      .map((h) => {
+        const code = carrierCodeMap[h.airline] || h.airline.slice(0, 2).toUpperCase();
+        const stopsLabel = Number(h.total_stops) === 0 ? "Non-stop" : `${h.total_stops} stop`;
+        const canModify = currentUser
+          ? (currentUser.role === "Admin" || Number(h.user_id) === Number(currentUser.id))
+          : true;
+        return `
+          <div class="trip-row" data-hist-row="${h.id}">
+            <span class="airline-monogram">${escapeHtml(code)}</span>
+            <div class="trip-main">
+              <div class="trip-route-line">
+                <span class="trip-route">${escapeHtml(h.route_path)}</span>
+                <span class="trip-carrier-label">&middot; ${escapeHtml(h.airline)}</span>
+              </div>
+              <div class="trip-meta">${escapeHtml(formatDisplayDate(h.journey_date))} &middot; ${escapeHtml(stopsLabel)}</div>
+              ${h.notes ? `<span class="trip-note-tag">${escapeHtml(h.notes)}</span>` : ""}
+            </div>
+            <div class="trip-fare-col">
+              <span class="trip-fare tabular">₹${Math.round(h.predicted_fare).toLocaleString("en-IN")}</span>
+              <span class="trip-sub-fare">Estimated fare</span>
+            </div>
+            <div class="trip-actions">
+              <button type="button" class="btn-table btn-research-hist"
+                data-src="${escapeHtml(h.source_code)}"
+                data-dst="${escapeHtml(h.dest_code)}"
+                data-airline="${escapeHtml(h.airline)}"
+                data-date="${escapeHtml(h.journey_date)}"
+                data-stops="${escapeHtml(h.total_stops)}"
+                data-dep="${escapeHtml(h.dep_time || "08:30")}">Re-check</button>
+              ${currentUser && canModify ? `<button type="button" class="btn-table btn-edit-hist" data-id="${h.id}" data-note="${escapeHtml(h.notes)}">Note</button>` : ""}
+              ${canModify ? `<button type="button" class="btn-table danger btn-del-hist" data-id="${h.id}">Remove</button>` : ""}
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".btn-research-hist").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const srcCity = codeToCity[btn.dataset.src] || btn.dataset.src;
+        const dstCity = codeToCity[btn.dataset.dst] || btn.dataset.dst;
+        if (Array.from(sourceSelect.options).some((o) => o.value === srcCity)) sourceSelect.value = srcCity;
+        if (Array.from(destinationSelect.options).some((o) => o.value === dstCity)) destinationSelect.value = dstCity;
+        if (Array.from(airlineSelect.options).some((o) => o.value === btn.dataset.airline)) airlineSelect.value = btn.dataset.airline;
+        totalStopsSelect.value = String(btn.dataset.stops || "0");
+        if (!additionalInfoSelect.value) additionalInfoSelect.value = "No info";
+        journeyDateInput.value = btn.dataset.date;
+        selectDepartureWindow(btn.dataset.dep || "08:30");
+        prevSource = sourceSelect.value;
+        prevDest = destinationSelect.value;
+        syncPlaceholderStyling();
+        computeSchedule();
+        switchTab("tab-estimator");
+        executeEstimation({
+          airline: airlineSelect.value,
+          source: sourceSelect.value,
+          destination: destinationSelect.value,
+          journey_date: journeyDateInput.value,
+          dep_time: selectedDepTime,
+          arrival_time: computedArrivalTime,
+          total_stops: parseInt(totalStopsSelect.value, 10),
+          route_path: null,
+          additional_info: additionalInfoSelect.value,
+          calibration_factor: MODERN_INDEX_MULTIPLIER,
+          ...getPaxSeatPayload(),
+          notes: null,
+        }, false);
+      });
+    });
+
+    listEl.querySelectorAll(".btn-edit-hist").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openEditDialog({ type: "history", id: btn.dataset.id, notes: btn.dataset.note || "" });
+      });
+    });
+
+    listEl.querySelectorAll(".btn-del-hist").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const hid = Number(btn.dataset.id);
+        if (!window.confirm("Remove this search from your history?")) return;
+        if (!currentUser) {
+          removeSessionSearchId(hid);
+          historyRowsState = historyRowsState.filter((x) => Number(x.id) !== hid);
+          renderHistoryRows(historyRowsState);
+          showToast("Search removed from your session list.", "info");
+          return;
+        }
+        btn.disabled = true;
+        try {
+          await safeFetchJson(`/api/history/${hid}`, { method: "DELETE", headers: authHeaders() });
+          removeSessionSearchId(hid);
+          historyRowsState = historyRowsState.filter((x) => Number(x.id) !== hid);
+          cachedHistory = historyRowsState;
+          renderHistoryRows(historyRowsState);
+          showToast("Search removed.", "info");
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || "Unable to remove search.", "error");
+        }
+      });
+    });
+  }
+
+  async function loadHistory(append = false) {
+    const listEl = document.getElementById("history-list");
+    const loadMoreWrap = document.getElementById("history-load-more-wrap");
+    const loadMoreBtn = document.getElementById("btn-load-more-history");
+    if (!append) {
+      historyOffset = 0;
+      if (cachedHistory && !document.getElementById("filter-search").value.trim() && !document.getElementById("filter-airline").value) {
+        renderHistoryRows(cachedHistory);
+      } else if (listEl) {
+        listEl.innerHTML = renderSkeletonRows(3);
+      }
+    } else if (loadMoreBtn) {
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.textContent = "Loading…";
+    }
+
     const search = document.getElementById("filter-search").value.trim();
     const airline = document.getElementById("filter-airline").value;
     const myOnlyEl = document.getElementById("filter-my-only");
-    const myOnly = currentUser ? (myOnlyEl ? myOnlyEl.checked : true) : false;
+    const isElevated = currentUser && (currentUser.role === "Analyst" || currentUser.role === "Admin");
+    const myOnly = currentUser ? (isElevated && myOnlyEl ? myOnlyEl.checked : true) : false;
 
-    const params = new URLSearchParams({ limit: "60" });
+    const params = new URLSearchParams({ limit: "15", offset: String(historyOffset) });
     if (search) params.set("search", search);
     if (airline) params.set("airline", airline);
     if (myOnly) params.set("my_only", "true");
 
     try {
-      const { history } = await safeFetchJson(`/api/history?${params.toString()}`, { headers: authHeaders() });
-
-      // Real consumer privacy: signed-out visitors only see searches from this browser session
+      const { history, has_more } = await safeFetchJson(`/api/history?${params.toString()}`, { headers: authHeaders() });
       const sessionIds = getSessionSearchIds();
-      const visibleRows = currentUser
+      const pageRows = currentUser
         ? history
         : history.filter((h) => sessionIds.includes(Number(h.id)));
 
-      if (!visibleRows.length) {
-        listEl.innerHTML = currentUser
-          ? '<div class="trip-empty">No saved searches match your filter.</div>'
-          : '<div class="trip-empty">Your flight searches from this session will appear here. Search a route on the first tab or sign in to view saved trips.</div>';
-        return;
-      }
+      historyRowsState = append ? [...historyRowsState, ...pageRows] : pageRows;
+      historyOffset += history.length;
+      if (!search && !airline && !append) cachedHistory = historyRowsState;
 
-      listEl.innerHTML = visibleRows
-        .map((h) => {
-          const code = carrierCodeMap[h.airline] || h.airline.slice(0, 2).toUpperCase();
-          const stopsLabel = Number(h.total_stops) === 0 ? "Non-stop" : `${h.total_stops} stop`;
-          return `
-            <div class="trip-row">
-              <span class="airline-monogram">${escapeHtml(code)}</span>
-              <div class="trip-main">
-                <div class="trip-route-line">
-                  <span class="trip-route">${escapeHtml(h.route_path)}</span>
-                  <span class="trip-carrier-label">&middot; ${escapeHtml(h.airline)}</span>
-                </div>
-                <div class="trip-meta">${escapeHtml(formatDisplayDate(h.journey_date))} &middot; ${escapeHtml(stopsLabel)}</div>
-                ${h.notes ? `<span class="trip-note-tag">${escapeHtml(h.notes)}</span>` : ""}
-              </div>
-              <div class="trip-fare-col">
-                <span class="trip-fare tabular">₹${Math.round(h.predicted_fare).toLocaleString("en-IN")}</span>
-                <span class="trip-sub-fare">Estimated fare</span>
-              </div>
-              <div class="trip-actions">
-                <button type="button" class="btn-table btn-research-hist"
-                  data-src="${escapeHtml(h.source_code)}"
-                  data-dst="${escapeHtml(h.dest_code)}"
-                  data-airline="${escapeHtml(h.airline)}"
-                  data-date="${escapeHtml(h.journey_date)}"
-                  data-stops="${escapeHtml(h.total_stops)}"
-                  data-dep="${escapeHtml(h.dep_time || "08:30")}">Re-check</button>
-                ${currentUser ? `<button type="button" class="btn-table btn-edit-hist" data-id="${h.id}" data-note="${escapeHtml(h.notes)}">Note</button>` : ""}
-                <button type="button" class="btn-table danger btn-del-hist" data-id="${h.id}">Remove</button>
-              </div>
-            </div>`;
-        })
-        .join("");
-
-      listEl.querySelectorAll(".btn-research-hist").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const srcCity = codeToCity[btn.dataset.src] || btn.dataset.src;
-          const dstCity = codeToCity[btn.dataset.dst] || btn.dataset.dst;
-          if (Array.from(sourceSelect.options).some((o) => o.value === srcCity)) sourceSelect.value = srcCity;
-          if (Array.from(destinationSelect.options).some((o) => o.value === dstCity)) destinationSelect.value = dstCity;
-          if (Array.from(airlineSelect.options).some((o) => o.value === btn.dataset.airline)) airlineSelect.value = btn.dataset.airline;
-          totalStopsSelect.value = String(btn.dataset.stops || "0");
-          if (!additionalInfoSelect.value) additionalInfoSelect.value = "No info";
-          journeyDateInput.value = btn.dataset.date;
-          selectDepartureWindow(btn.dataset.dep || "08:30");
-          prevSource = sourceSelect.value;
-          prevDest = destinationSelect.value;
-          syncPlaceholderStyling();
-          computeSchedule();
-          switchTab("tab-estimator");
-          executeEstimation({
-            airline: airlineSelect.value,
-            source: sourceSelect.value,
-            destination: destinationSelect.value,
-            journey_date: journeyDateInput.value,
-            dep_time: selectedDepTime,
-            arrival_time: computedArrivalTime,
-            total_stops: parseInt(totalStopsSelect.value, 10),
-            route_path: null,
-            additional_info: additionalInfoSelect.value,
-            calibration_factor: MODERN_INDEX_MULTIPLIER,
-            notes: null,
-          }, false);
-        });
-      });
-
-      listEl.querySelectorAll(".btn-edit-hist").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          openEditDialog({ type: "history", id: btn.dataset.id, notes: btn.dataset.note || "" });
-        });
-      });
-
-      listEl.querySelectorAll(".btn-del-hist").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          if (!currentUser) {
-            removeSessionSearchId(btn.dataset.id);
-            showToast("Search removed from your session list.", "info");
-            loadHistory();
-            return;
-          }
-          try {
-            await safeFetchJson(`/api/history/${btn.dataset.id}`, { method: "DELETE", headers: authHeaders() });
-            removeSessionSearchId(btn.dataset.id);
-            showToast("Search removed.", "info");
-            loadHistory();
-          } catch (err) {
-            showToast(err.message || "Unable to remove search.", "error");
-          }
-        });
-      });
+      renderHistoryRows(historyRowsState);
+      if (loadMoreWrap) loadMoreWrap.style.display = has_more ? "block" : "none";
     } catch (err) {
-      if (listEl) {
-        listEl.innerHTML = `<div class="trip-empty">Unable to load recent searches. <button type="button" class="btn-link-inline" id="btn-retry-history">Retry</button></div>`;
-        document.getElementById("btn-retry-history")?.addEventListener("click", loadHistory);
+      if (listEl && !append && !cachedHistory) {
+        listEl.innerHTML = `<div class="trip-empty">${escapeHtml(err.message || "Unable to load recent searches.")} <button type="button" class="btn-link-inline" id="btn-retry-history">Retry</button></div>`;
+        document.getElementById("btn-retry-history")?.addEventListener("click", () => loadHistory(false));
       }
       showToast(err.message || "Unable to load history.", "error");
+    } finally {
+      if (loadMoreBtn) {
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.textContent = "Load More Searches";
+      }
     }
   }
 
@@ -3855,80 +4115,96 @@ document.addEventListener("DOMContentLoaded", () => {
     const listEl = document.getElementById("admin-users-list");
     const schemaBox = document.getElementById("admin-mysql-schema-box");
     if (!listEl || !currentUser || currentUser.role !== "Admin") return;
-    listEl.innerHTML = '<div class="trip-empty">Loading stakeholder accounts...</div>';
-    if (schemaBox) {
-      try {
-        const dbInfo = await safeFetchJson("/api/db-status");
-        const rowsHtml = (dbInfo.schema_tables || [])
-          .map(
-            (t) => `
-            <tr>
-              <td><strong class="font-mono">${escapeHtml(t.table)}</strong></td>
-              <td class="font-mono">${escapeHtml(t.pk)}</td>
-              <td>${escapeHtml(t.fks)}</td>
-              <td class="tabular" style="font-weight:700;">${t.rows}</td>
-            </tr>`
-          )
-          .join("");
-        schemaBox.innerHTML = `
-          <div style="padding:10px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <strong style="font-size:0.82rem;color:var(--navy);">${escapeHtml(dbInfo.database_engine)} &middot; ${escapeHtml(dbInfo.database_name)}</strong>
-            <span style="font-size:0.75rem;color:var(--ink-secondary);">${escapeHtml(dbInfo.normalization)}</span>
-          </div>
-          <table class="schema-table">
-            <thead><tr><th>Table (3NF)</th><th>Primary Key</th><th>Foreign Keys / Role</th><th>Rows</th></tr></thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>`;
-      } catch {}
+    listEl.innerHTML = renderSkeletonRows(3);
+    if (schemaBox) schemaBox.innerHTML = renderSkeletonRows(2);
+
+    const [dbInfoRes, usersRes] = await Promise.allSettled([
+      safeFetchJson("/api/db-status"),
+      safeFetchJson("/api/admin/users", { headers: authHeaders() }),
+    ]);
+
+    if (schemaBox && dbInfoRes.status === "fulfilled") {
+      const dbInfo = dbInfoRes.value;
+      const rowsHtml = (dbInfo.schema_tables || [])
+        .map(
+          (t) => `
+          <tr>
+            <td><strong class="font-mono">${escapeHtml(t.table)}</strong></td>
+            <td class="font-mono">${escapeHtml(t.pk)}</td>
+            <td>${escapeHtml(t.fks)}</td>
+            <td class="tabular" style="font-weight:700;">${t.rows}</td>
+          </tr>`
+        )
+        .join("");
+      schemaBox.innerHTML = `
+        <div style="padding:10px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <strong style="font-size:0.82rem;color:var(--navy);">${escapeHtml(dbInfo.database_engine)} &middot; ${escapeHtml(dbInfo.database_name)}</strong>
+          <span style="font-size:0.75rem;color:var(--ink-secondary);">${escapeHtml(dbInfo.normalization)}</span>
+        </div>
+        <table class="schema-table">
+          <thead><tr><th>Table (3NF)</th><th>Primary Key</th><th>Foreign Keys / Role</th><th>Rows</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>`;
+    } else if (schemaBox) {
+      schemaBox.innerHTML = '<div class="trip-empty">Unable to load MySQL schema stats.</div>';
     }
-    try {
-      const { users } = await safeFetchJson("/api/admin/users", { headers: authHeaders() });
-      if (!users.length) {
-        listEl.innerHTML = '<div class="trip-empty">No user accounts found.</div>';
-        return;
-      }
-      listEl.innerHTML = users
-        .map((u) => `
+
+    if (usersRes.status !== "fulfilled") {
+      listEl.innerHTML = `<div class="trip-empty">${escapeHtml(usersRes.reason?.message || "Unable to load users.")}</div>`;
+      return;
+    }
+
+    const users = usersRes.value.users || [];
+    if (!users.length) {
+      listEl.innerHTML = '<div class="trip-empty">No user accounts found.</div>';
+      return;
+    }
+    listEl.innerHTML = users
+      .map((u) => {
+        const isSelf = Number(u.id) === Number(currentUser.id);
+        return `
           <div class="trip-row" style="grid-template-columns:auto 1fr auto;">
             <span class="airline-monogram">${escapeHtml(u.full_name.slice(0, 2).toUpperCase())}</span>
             <div class="trip-main">
               <div class="trip-route-line">
-                <span class="trip-route">${escapeHtml(u.full_name)}</span>
+                <span class="trip-route">${escapeHtml(u.full_name)} ${isSelf ? '<span class="trip-carrier-label">(You)</span>' : ""}</span>
                 <span class="trip-carrier-label">&middot; ${escapeHtml(u.email)}</span>
               </div>
               <div class="trip-meta">Role: <strong>${escapeHtml(u.role)}</strong> &middot; ${u.is_active !== false ? "Active" : "Disabled"}</div>
             </div>
             <div class="trip-actions">
-              <select class="inline-select admin-role-select" data-uid="${u.id}" aria-label="Role for ${escapeHtml(u.email)}">
+              <select class="inline-select admin-role-select" data-uid="${u.id}" ${isSelf ? "disabled" : ""} aria-label="Role for ${escapeHtml(u.email)}">
                 <option value="Traveler" ${u.role === "Traveler" ? "selected" : ""}>Traveler</option>
                 <option value="Analyst" ${u.role === "Analyst" ? "selected" : ""}>Analyst</option>
                 <option value="Admin" ${u.role === "Admin" ? "selected" : ""}>Admin</option>
               </select>
-              <button type="button" class="btn-table btn-save-role" data-uid="${u.id}">Save Role</button>
+              <button type="button" class="btn-table btn-save-role" data-uid="${u.id}" ${isSelf ? "disabled title='You cannot demote your own active Admin account'" : ""}>Save Role</button>
             </div>
-          </div>`)
-        .join("");
+          </div>`;
+      })
+      .join("");
 
-      listEl.querySelectorAll(".btn-save-role").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const uid = btn.dataset.uid;
-          const sel = listEl.querySelector(`.admin-role-select[data-uid="${uid}"]`);
-          try {
-            await safeFetchJson(`/api/admin/users/${uid}/role`, {
-              method: "PATCH",
-              headers: authHeaders({ "Content-Type": "application/json" }),
-              body: JSON.stringify({ role: sel.value }),
-            });
-            showToast(`Updated role to ${sel.value}.`, "success");
-            loadAdminUsers();
-          } catch (err) {
-            showToast(err.message || "Unable to update role.", "error");
-          }
-        });
+    listEl.querySelectorAll(".btn-save-role").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const uid = btn.dataset.uid;
+        const sel = listEl.querySelector(`.admin-role-select[data-uid="${uid}"]`);
+        btn.disabled = true;
+        btn.textContent = "Saving…";
+        try {
+          await safeFetchJson(`/api/admin/users/${uid}/role`, {
+            method: "PATCH",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ role: sel.value }),
+          });
+          showToast(`Updated role to ${sel.value}.`, "success");
+          loadAdminUsers();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Save Role";
+          showToast(err.message || "Unable to update role.", "error");
+        }
       });
-    } catch (err) {
-      listEl.innerHTML = `<div class="trip-empty">${escapeHtml(err.message || "Unable to load users.")}</div>`;
-    }
+    });
   }
 
   document.getElementById("btn-refresh-admin-users")?.addEventListener("click", loadAdminUsers);
@@ -3953,9 +4229,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  document.getElementById("btn-apply-filter")?.addEventListener("click", loadHistory);
-  document.getElementById("btn-refresh-history")?.addEventListener("click", loadHistory);
-  document.getElementById("btn-refresh-alerts")?.addEventListener("click", loadAlerts);
+  let filterDebounceTimer = null;
+  document.getElementById("filter-search")?.addEventListener("input", () => {
+    clearTimeout(filterDebounceTimer);
+    filterDebounceTimer = setTimeout(() => loadHistory(false), 300);
+  });
+  document.getElementById("filter-airline")?.addEventListener("change", () => loadHistory(false));
+  document.getElementById("filter-my-only")?.addEventListener("change", () => loadHistory(false));
+  document.getElementById("btn-apply-filter")?.addEventListener("click", () => loadHistory(false));
+  document.getElementById("btn-refresh-history")?.addEventListener("click", () => { cachedHistory = null; loadHistory(false); });
+  document.getElementById("btn-load-more-history")?.addEventListener("click", () => loadHistory(true));
+  document.getElementById("btn-refresh-alerts")?.addEventListener("click", () => loadAlerts(true));
 
   document.getElementById("btn-export-csv")?.addEventListener("click", async () => {
     const search = document.getElementById("filter-search").value.trim();

@@ -17,7 +17,7 @@ import dns.exception
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Literal
 from fastapi import FastAPI, HTTPException, Request, Depends, Query
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
@@ -53,6 +53,7 @@ from database.db import (
     update_price_alert,
     delete_price_alert,
     get_database_status,
+    get_model_benchmarks,
     CITY_TO_CODE,
 )
 
@@ -613,9 +614,27 @@ def get_catalog():
     }
 
 
+_ANALYTICS_CACHE: dict = {"data": None, "expires_at": 0.0}
+
+
 @app.get("/api/analytics")
 def get_analytics():
-    return {"eda": eda_stats}
+    import time
+    now = time.time()
+    if _ANALYTICS_CACHE["data"] is None or now > _ANALYTICS_CACHE["expires_at"]:
+        _ANALYTICS_CACHE["data"] = {"eda": eda_stats}
+        _ANALYTICS_CACHE["expires_at"] = now + 900.0
+    return JSONResponse(
+        content=_ANALYTICS_CACHE["data"],
+        headers={"Cache-Control": "public, max-age=600, stale-while-revalidate=3600"},
+    )
+
+
+@app.get("/api/analyst/benchmarks")
+def get_analyst_benchmarks(current_user: dict = Depends(require_user)):
+    if current_user["role"] not in ("Analyst", "Admin"):
+        raise HTTPException(status_code=403, detail="Analyst or Admin role required.")
+    return {"benchmarks": get_model_benchmarks()}
 
 
 @app.get("/api/metrics")
@@ -789,7 +808,7 @@ def predict_fare(payload: FlightPredictionRequest, current_user: Optional[dict] 
             insights.append("Non-stop routing avoids layover transfer fees and connection delays.")
 
         if journey_weekday in [4, 6]:
-            insights.append("Friday and Sunday flights have heavier demand; compare Tuesday or Wednesday in the 7-day calendar below.")
+            insights.append("Friday and Sunday flights have heavier demand; compare Tuesday or Wednesday in the 7-day calendar.")
         elif journey_weekday in [1, 2]:
             insights.append("Tuesday and Wednesday departures align with the lowest historical load factors.")
 
@@ -1259,17 +1278,25 @@ def search_bundle(payload: FlightPredictionRequest, current_user: Optional[dict]
 
 @app.get("/api/history")
 def get_history(
-    limit: int = Query(30, ge=1, le=200),
+    limit: int = Query(15, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     search: Optional[str] = None,
     airline: Optional[str] = None,
     my_only: bool = False,
     current_user: Optional[dict] = Depends(get_optional_user),
 ):
     if my_only and not current_user:
-        return {"history": [], "count": 0}
-    uid = current_user["user_id"] if my_only else None
-    history = fetch_predictions(limit=limit, search=search, airline=airline, user_id=uid)
-    return {"history": history, "count": len(history)}
+        return {"history": [], "count": 0, "has_more": False}
+    if current_user and current_user["role"] == "Traveler":
+        uid = current_user["user_id"]
+    elif current_user:
+        uid = current_user["user_id"] if my_only else None
+    else:
+        uid = None
+    rows = fetch_predictions(limit=limit + 1, offset=offset, search=search, airline=airline, user_id=uid)
+    has_more = len(rows) > limit
+    history = rows[:limit]
+    return {"history": history, "count": len(history), "has_more": has_more}
 
 
 @app.get("/api/history/export")
@@ -1281,7 +1308,12 @@ def export_history_csv(
 ):
     if my_only and not current_user:
         raise HTTPException(status_code=401, detail="Sign in to export personal search logs.")
-    uid = current_user["user_id"] if my_only else None
+    if current_user and current_user["role"] == "Traveler":
+        uid = current_user["user_id"]
+    elif current_user:
+        uid = current_user["user_id"] if my_only else None
+    else:
+        uid = None
     rows = fetch_predictions(limit=500, search=search, airline=airline, user_id=uid)
 
     output = io.StringIO()

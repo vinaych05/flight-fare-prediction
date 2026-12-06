@@ -7,6 +7,7 @@ Driver: PyMySQL
 import os
 import json
 import hashlib
+import queue
 from contextlib import contextmanager
 from types import SimpleNamespace
 from datetime import datetime
@@ -65,13 +66,51 @@ def _connect_kwargs(include_db: bool = True) -> Dict[str, Any]:
     return kwargs
 
 
+_CONN_POOL: "queue.LifoQueue[pymysql.connections.Connection]" = queue.LifoQueue(maxsize=6)
+
+
 @contextmanager
 def get_connection(include_db: bool = True):
-    conn = pymysql.connect(**_connect_kwargs(include_db=include_db))
+    if not include_db:
+        conn = pymysql.connect(**_connect_kwargs(include_db=False))
+        try:
+            yield conn
+        finally:
+            conn.close()
+        return
+
+    conn = None
+    try:
+        conn = _CONN_POOL.get_nowait()
+        conn.ping(reconnect=False)
+    except Exception:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        conn = pymysql.connect(**_connect_kwargs(include_db=True))
+
+    broken = False
     try:
         yield conn
+    except Exception:
+        broken = True
+        raise
     finally:
-        conn.close()
+        if broken:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        else:
+            try:
+                _CONN_POOL.put_nowait(conn)
+            except queue.Full:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
 
 def _normalize_role(role: str) -> str:
@@ -149,6 +188,8 @@ def _create_tables_if_needed():
             notes VARCHAR(500) NOT NULL DEFAULT '',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_pred_user_id (user_id, id),
+            INDEX idx_pred_user_created (user_id, created_at),
+            INDEX idx_pred_airline_id (airline_id),
             CONSTRAINT fk_pred_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
             CONSTRAINT fk_pred_airline FOREIGN KEY (airline_id) REFERENCES airlines_master(airline_id),
             CONSTRAINT fk_pred_source FOREIGN KEY (source_code) REFERENCES airports_master(airport_code),
@@ -170,6 +211,7 @@ def _create_tables_if_needed():
             notes VARCHAR(500) NOT NULL DEFAULT '',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_alert_user_id (user_id, id),
+            INDEX idx_alert_user_status (user_id, status),
             CONSTRAINT fk_alert_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
             CONSTRAINT fk_alert_pred FOREIGN KEY (prediction_id) REFERENCES flight_predictions(id) ON DELETE SET NULL,
             CONSTRAINT fk_alert_airline FOREIGN KEY (airline_id) REFERENCES airlines_master(airline_id),
@@ -195,6 +237,15 @@ def _create_tables_if_needed():
         with conn.cursor() as cur:
             for ddl in ddl_statements:
                 cur.execute(ddl)
+            for idx_sql in [
+                "CREATE INDEX idx_pred_user_created ON flight_predictions (user_id, created_at)",
+                "CREATE INDEX idx_pred_airline_id ON flight_predictions (airline_id)",
+                "CREATE INDEX idx_alert_user_status ON fare_alerts (user_id, status)",
+            ]:
+                try:
+                    cur.execute(idx_sql)
+                except Exception:
+                    pass
 
 
 _SCHEMA_INITIALIZED = False
@@ -520,6 +571,33 @@ def save_prediction_log(
             if not airline_row:
                 raise ValueError(f"Unknown or inactive airline carrier: '{airline}'")
             aid = int(airline_row["airline_id"])
+            clean_note = notes.strip() if notes and notes.strip() else ""
+
+            if not clean_note:
+                user_filter = "user_id = %s" if user_id is not None else "user_id IS NULL"
+                user_params: tuple = (int(user_id),) if user_id is not None else ()
+                cur.execute(
+                    f"""
+                    SELECT id, airline_id, source_code, dest_code, journey_date, dep_time, total_stops, additional_info
+                    FROM flight_predictions
+                    WHERE {user_filter}
+                      AND created_at >= (NOW() - INTERVAL 5 MINUTE)
+                    ORDER BY id DESC
+                    LIMIT 1
+                    """,
+                    user_params,
+                )
+                latest = cur.fetchone()
+                if latest and (
+                    int(latest["airline_id"]) == aid
+                    and latest["source_code"] == src_code
+                    and latest["dest_code"] == dst_code
+                    and latest["journey_date"] == journey_date
+                    and latest["dep_time"] == dep_time
+                    and int(latest["total_stops"]) == int(total_stops)
+                    and latest["additional_info"] == additional_info
+                ):
+                    return int(latest["id"])
 
             cur.execute(
                 """
@@ -548,7 +626,7 @@ def save_prediction_log(
                     round(float(band_high), 2),
                     fare_category,
                     model_name,
-                    notes.strip() if notes and notes.strip() else "",
+                    clean_note,
                 ),
             )
             return int(cur.lastrowid)
@@ -559,6 +637,7 @@ def fetch_predictions(
     search: Optional[str] = None,
     airline: Optional[str] = None,
     user_id: Optional[int] = None,
+    offset: int = 0,
 ) -> List[Dict[str, Any]]:
     where_clauses = []
     params: List[Any] = []
@@ -591,9 +670,9 @@ def fetch_predictions(
         LEFT JOIN users u ON fp.user_id = u.id
         {where_sql}
         ORDER BY fp.id DESC
-        LIMIT %s
+        LIMIT %s OFFSET %s
     """
-    params.append(int(limit))
+    params.extend([int(limit), max(0, int(offset))])
 
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -852,6 +931,33 @@ def get_live_route_summary(limit: int = 10) -> List[Dict[str, Any]]:
             "corridor": r["corridor"],
             "searches": int(r["searches"]),
             "avg_fare": float(r["avg_fare"] or 0.0),
+        }
+        for r in rows
+    ]
+
+
+def get_model_benchmarks() -> List[Dict[str, Any]]:
+    """Returns ML model benchmark metrics stored in MySQL for Analyst inspection."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT model_name, r2_score, mae, rmse, cv_r2_mean, cv_r2_std, feature_count, is_selected
+                FROM model_benchmarks
+                ORDER BY r2_score DESC
+                """
+            )
+            rows = cur.fetchall()
+    return [
+        {
+            "model_name": r["model_name"],
+            "r2_score": round(float(r["r2_score"]), 4),
+            "mae": round(float(r["mae"]), 2),
+            "rmse": round(float(r["rmse"]), 2),
+            "cv_r2_mean": round(float(r["cv_r2_mean"]), 4) if r.get("cv_r2_mean") is not None else None,
+            "cv_r2_std": round(float(r["cv_r2_std"]), 4) if r.get("cv_r2_std") is not None else None,
+            "feature_count": int(r.get("feature_count", 166)),
+            "is_selected": bool(r.get("is_selected", False)),
         }
         for r in rows
     ]

@@ -259,9 +259,15 @@ def test_auth_rbac_and_full_crud_lifecycle():
     assert me.status_code == 200
     assert me.json()["role"] == "Traveler"
 
-    # 3. Verify Admin route blocks Traveler (403 Forbidden)
+    # 3. Verify Admin & Analyst routes block Traveler (403 Forbidden)
     blocked = client.get("/api/admin/users", headers=headers)
     assert blocked.status_code == 403
+    assert client.get("/api/analyst/benchmarks", headers=headers).status_code == 403
+
+    # Verify Traveler history isolation (my_only=false still scoped to Traveler's own user_id)
+    trav_hist = client.get("/api/history?my_only=false", headers=headers)
+    assert trav_hist.status_code == 200
+    assert all(h["user_id"] == me.json()["id"] for h in trav_hist.json()["history"])
 
     # 4. Create authenticated prediction + Edit Note + Delete
     pred = client.post("/api/predict", headers=headers, json={
