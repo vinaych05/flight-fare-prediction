@@ -110,10 +110,22 @@ body {
 }
 
 .topbar-nav {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: 8px;
   height: 100%;
+}
+
+.nav-active-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 0;
+  background-color: var(--accent);
+  transition: transform 220ms var(--ease), width 220ms var(--ease);
+  pointer-events: none;
 }
 
 .tab-btn {
@@ -129,11 +141,11 @@ body {
   border-bottom: 2px solid transparent;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 150ms var(--ease), border-color 150ms var(--ease);
+  transition: color 150ms var(--ease);
 }
 
 .tab-btn:hover { color: var(--navy); }
-.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-btn.active { color: var(--accent); }
 
 .topbar-auth {
   display: flex;
@@ -218,9 +230,9 @@ body {
   width: 100%;
   background-color: var(--navy);
   background-image:
-    linear-gradient(90deg, rgba(13, 35, 58, 0.94) 0%, rgba(13, 35, 58, 0.82) 46%, rgba(13, 35, 58, 0.24) 100%),
+    linear-gradient(90deg, rgba(13, 35, 58, 0.96) 0%, rgba(13, 35, 58, 0.89) 44%, rgba(13, 35, 58, 0.36) 100%),
     url('/static/hero-horizon.jpg');
-  background-position: center center, right 42%;
+  background-position: center center, right 68%;
   background-size: cover, cover;
   color: #FAF7F0;
   padding: 48px 24px 96px;
@@ -467,11 +479,27 @@ body {
 .faq-item summary::-webkit-details-marker { display: none; }
 .faq-item summary::after {
   content: "+";
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   font-weight: 500;
   color: var(--accent);
+  transition: transform 200ms ease-out;
+  display: inline-block;
 }
-.faq-item[open] summary::after { content: "−"; }
+.faq-item.is-open summary::after {
+  transform: rotate(45deg);
+}
+
+.faq-answer-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms ease-out;
+}
+.faq-item.is-open .faq-answer-wrap {
+  grid-template-rows: 1fr;
+}
+.faq-answer-inner {
+  overflow: hidden;
+}
 
 .faq-answer {
   padding: 0 4px 16px;
@@ -546,8 +574,23 @@ select, input[type="date"], input[type="time"], input[type="text"], input[type="
 }
 
 select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235B6472' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
   line-height: 42px;
   cursor: pointer;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  cursor: pointer;
+}
 }
 
 select.is-placeholder,
@@ -726,7 +769,7 @@ input.inline-select {
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--border);
-  padding: 20px 6px;
+  padding: 20px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -735,12 +778,20 @@ input.inline-select {
   font-family: inherit;
   text-align: left;
   color: var(--ink);
-  transition: background-color 150ms var(--ease), padding-left 180ms var(--ease);
+  transition: background-color 150ms var(--ease), padding-left 180ms var(--ease), box-shadow 150ms var(--ease);
 }
 .corridor-row:last-child { border-bottom: 1px solid var(--border); }
 .corridor-row:hover {
   background-color: var(--bg-muted);
-  padding-left: 14px;
+  padding-left: 16px;
+  box-shadow: 0 4px 12px rgba(13, 35, 58, 0.05);
+}
+.corridor-arrow {
+  display: inline-block;
+  transition: transform 180ms var(--ease);
+}
+.corridor-row:hover .corridor-arrow {
+  transform: translateX(4px);
 }
 
 .corridor-route {
@@ -765,12 +816,22 @@ input.inline-select {
 }
 
 .editorial-aside {
+  position: relative;
+  overflow: hidden;
   background-color: var(--bg-muted);
   color: var(--ink);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
   border-radius: 10px;
-  padding: 26px 24px;
+  padding: 26px 24px 26px 28px;
+}
+.editorial-aside::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background-color: var(--accent);
 }
 
 .editorial-aside h3 {
@@ -1122,27 +1183,51 @@ input.inline-select {
   transition: background-color 140ms ease;
 }
 .flight-option-row:last-child { border-bottom: none; }
-.flight-option-row:hover { background-color: var(--bg-muted); }
+.flight-option-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 160ms var(--ease), border-color 160ms var(--ease);
+}
+.flight-option-row:last-child { border-bottom: none; }
+.flight-option-row:hover {
+  background-color: var(--bg-muted);
+  box-shadow: 0 4px 12px rgba(13, 35, 58, 0.06);
+}
 .flight-option-row.active-option {
   background-color: var(--accent-tint);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .airline-monogram {
-  width: 38px;
-  height: 38px;
+  min-width: 46px;
+  height: 36px;
+  padding: 0 8px;
   border-radius: 8px;
   background-color: var(--bg-muted);
   border: 1px solid var(--border);
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--navy);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  white-space: nowrap;
 }
+.airline-monogram.brand-6e { background-color: #EEF2FF; border-color: #C7D2FE; color: #3730A3; }
+.airline-monogram.brand-ai { background-color: #FEF2F2; border-color: #FECACA; color: #991B1B; }
+.airline-monogram.brand-qp { background-color: #FFF7ED; border-color: #FED7AA; color: #C2410C; }
+.airline-monogram.brand-sg { background-color: #FEF2F2; border-color: #FCA5A5; color: #B91C1C; }
+.airline-monogram.brand-ix { background-color: #FFF1F2; border-color: #FECDD3; color: #BE123C; }
+.airline-monogram.brand-uk { background-color: #FAF5FF; border-color: #E9D5FF; color: #6B21A8; }
+.airline-monogram.brand-i5 { background-color: #FFF1F2; border-color: #FDA4AF; color: #9F1239; }
 
 .flight-option-row.active-option .airline-monogram {
   background-color: var(--accent);
@@ -1187,15 +1272,25 @@ input.inline-select {
 
 /* ---- Price Insights (Editorial Report) ---- */
 .insights-summary-strip {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   background-color: var(--bg-surface);
   border: 1px solid var(--border);
-  border-top: 2px solid var(--ink);
   border-radius: 10px;
-  padding: 22px 24px;
-  margin-bottom: 28px;
+  padding: 24px 24px 22px;
+  margin-bottom: 24px;
   gap: 20px;
+}
+.insights-summary-strip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background-color: var(--ink);
 }
 
 .summary-metric {
@@ -1203,7 +1298,17 @@ input.inline-select {
   padding-right: 16px;
 }
 .summary-metric:last-child { border-right: none; }
-.summary-metric .m-lbl { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-muted); }
+.summary-metric .m-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
 .summary-metric .m-val { font-family: var(--font-mono); font-size: 1.55rem; font-weight: 700; color: var(--navy); margin: 4px 0 2px; }
 .summary-metric .m-sub { font-size: 0.78rem; color: var(--ink-secondary); }
 
@@ -1229,11 +1334,164 @@ input.inline-select {
 }
 
 .clean-panel {
+  position: relative;
+  overflow: hidden;
   background-color: var(--bg-surface);
   border: 1px solid var(--border);
-  border-top: 2px solid var(--border-strong);
   border-radius: 10px;
-  padding: 24px;
+  padding: 26px 24px 24px;
+}
+.clean-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background-color: var(--border-strong);
+}
+
+/* Varied Chart Visuals & Instant Hover Tooltip */
+.vbar-chart {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  align-items: end;
+  height: 175px;
+  padding: 12px 6px 4px;
+}
+.vbar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 6px;
+  cursor: pointer;
+}
+.vbar-val {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+.vbar-track {
+  width: 100%;
+  max-width: 38px;
+  height: 112px;
+  background: var(--bg-muted);
+  border-radius: 6px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.vbar-fill {
+  width: 100%;
+  background: var(--navy);
+  border-radius: 6px 6px 0 0;
+  transition: height 260ms var(--ease), background-color 150ms ease;
+}
+.vbar-col:hover .vbar-fill { background: var(--accent); }
+.vbar-lbl {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.stops-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.stops-compare-card {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.stops-compare-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 12px rgba(13, 35, 58, 0.06);
+}
+.stops-compare-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.stops-compare-bar > div {
+  height: 100%;
+  background: var(--sage);
+  border-radius: 999px;
+}
+
+.insights-tooltip {
+  position: fixed;
+  z-index: 250;
+  pointer-events: none;
+  background: var(--navy);
+  color: #FAF9F5;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  box-shadow: 0 10px 25px rgba(13, 35, 58, 0.25);
+  border: 1px solid rgba(255,255,255,0.12);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 120ms ease, transform 120ms ease;
+  max-width: 240px;
+}
+.insights-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ico-inline {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  vertical-align: -2px;
+}
+
+.watchlist-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 32px 20px;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+}
+
+@keyframes revealUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.reveal-item {
+  animation: revealUp 230ms var(--ease) both;
+}
+.reveal-delay-1 { animation-delay: 40ms; }
+.reveal-delay-2 { animation-delay: 90ms; }
+.reveal-delay-3 { animation-delay: 140ms; }
+.reveal-delay-4 { animation-delay: 190ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .clean-panel h3 {
@@ -1415,12 +1673,19 @@ input.inline-select {
   inset: 0;
   z-index: 100;
   background-color: rgba(13, 35, 58, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: none;
   align-items: center;
   justify-content: center;
   padding: 16px;
 }
 .modal-backdrop.open { display: flex; }
+
+@keyframes modalEnter {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
 
 .modal-dialog {
   background-color: var(--bg-surface);
@@ -1431,7 +1696,8 @@ input.inline-select {
   max-height: 90vh;
   overflow-y: auto;
   padding: 24px;
-  box-shadow: var(--shadow-dialog);
+  box-shadow: 0 25px 50px -12px rgba(13, 35, 58, 0.28);
+  animation: modalEnter 150ms ease-out both;
 }
 .modal-dialog.narrow { max-width: 440px; }
 
@@ -1663,6 +1929,7 @@ input.inline-select {
         <button type="button" class="tab-btn" data-tab="tab-eda">Price Insights</button>
         <button type="button" class="tab-btn" data-tab="tab-history">Watchlist &amp; History</button>
         <button type="button" class="tab-btn" data-tab="tab-admin" id="nav-tab-admin" style="display:none;">Admin</button>
+        <div class="nav-active-bar" id="nav-active-bar"></div>
       </nav>
 
       <div class="topbar-auth">
@@ -1823,28 +2090,28 @@ input.inline-select {
                   <div class="corridor-route">Bangalore (BLR) &rarr; Delhi (DEL)</div>
                   <div class="corridor-meta">Direct flight &middot; ~2h 45m &middot; IndiGo, Vistara, Air India</div>
                 </div>
-                <span class="corridor-action">Check fares &rarr;</span>
+                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
               <button type="button" class="corridor-row corridor-pick" data-src="Delhi" data-dst="Cochin" data-stops="1" data-airline="Air India">
                 <div>
                   <div class="corridor-route">Delhi (DEL) &rarr; Cochin (COK)</div>
                   <div class="corridor-meta">1 Stop via Mumbai &middot; ~6h 45m &middot; Business &amp; Economy tiers</div>
                 </div>
-                <span class="corridor-action">Check fares &rarr;</span>
+                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
               <button type="button" class="corridor-row corridor-pick" data-src="Mumbai" data-dst="Hyderabad" data-stops="0" data-airline="SpiceJet">
                 <div>
                   <div class="corridor-route">Mumbai (BOM) &rarr; Hyderabad (HYD)</div>
                   <div class="corridor-meta">Direct shuttle corridor &middot; ~1h 25m &middot; High daily frequency</div>
                 </div>
-                <span class="corridor-action">Check fares &rarr;</span>
+                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
               <button type="button" class="corridor-row corridor-pick" data-src="Kolkata" data-dst="Banglore" data-stops="1" data-airline="Vistara">
                 <div>
                   <div class="corridor-route">Kolkata (CCU) &rarr; Bangalore (BLR)</div>
                   <div class="corridor-meta">Connecting &amp; Non-stop options &middot; ~2h 35m – 6h 05m</div>
                 </div>
-                <span class="corridor-action">Check fares &rarr;</span>
+                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
             </div>
           </div>
@@ -1853,27 +2120,44 @@ input.inline-select {
             <h3>How travelers save with FareLens</h3>
             <div class="aside-points">
               <div class="aside-point">
-                <strong>Check if today's quote is fair</strong>
+                <strong><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>Check if today's quote is fair</strong>
                 <span>Every fare sits on a corridor range showing Typical Low versus Peak High so you never overpay blindly.</span>
               </div>
               <div class="aside-point">
-                <strong>Scan 7 nearby days at once</strong>
+                <strong><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Scan 7 nearby days at once</strong>
                 <span>Shifting departure by 24–48 hours toward mid-week frequently drops domestic return costs.</span>
               </div>
               <div class="aside-point">
-                <strong>Track routes in your watchlist</strong>
+                <strong><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Track routes in your watchlist</strong>
                 <span>Save any search with a target price to review and refine your itinerary before booking.</span>
               </div>
             </div>
           </aside>
         </div>
 
-        <!-- Loading Skeleton -->
+        <!-- Structured Loading Skeleton -->
         <div class="skeleton-wrap" id="search-skeleton">
-          <div class="skeleton-box" style="height:440px;"></div>
+          <div style="padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--bg-surface);display:flex;flex-direction:column;gap:14px;">
+            <div class="skeleton-box" style="height:22px;width:45%;"></div>
+            <div class="skeleton-box" style="height:52px;width:65%;"></div>
+            <div class="skeleton-box" style="height:14px;width:100%;"></div>
+            <div class="skeleton-box" style="height:110px;width:100%;margin-top:8px;"></div>
+            <div class="skeleton-box" style="height:90px;width:100%;"></div>
+          </div>
           <div style="display:flex;flex-direction:column;gap:24px;">
-            <div class="skeleton-box" style="height:96px;"></div>
-            <div class="skeleton-box" style="height:320px;"></div>
+            <div>
+              <div class="skeleton-box" style="height:18px;width:180px;margin-bottom:10px;"></div>
+              <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;">
+                <div class="skeleton-box" style="height:68px;"></div><div class="skeleton-box" style="height:68px;"></div><div class="skeleton-box" style="height:68px;"></div><div class="skeleton-box" style="height:68px;"></div><div class="skeleton-box" style="height:68px;"></div><div class="skeleton-box" style="height:68px;"></div><div class="skeleton-box" style="height:68px;"></div>
+              </div>
+            </div>
+            <div>
+              <div class="skeleton-box" style="height:18px;width:180px;margin-bottom:10px;"></div>
+              <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;">
+                <div class="skeleton-box" style="height:72px;"></div><div class="skeleton-box" style="height:72px;"></div><div class="skeleton-box" style="height:72px;"></div><div class="skeleton-box" style="height:72px;"></div><div class="skeleton-box" style="height:72px;"></div>
+              </div>
+            </div>
+            <div class="skeleton-box" style="height:210px;"></div>
           </div>
         </div>
 
@@ -2006,42 +2290,42 @@ input.inline-select {
             <span style="font-size:0.8rem;color:var(--ink-secondary);">How FareLens estimates fares &amp; protects your data</span>
           </div>
           <div class="faq-list">
-            <details class="faq-item">
-              <summary>How does FareLens calculate the Fair-Price Range (Low–High)?</summary>
-              <div class="faq-answer">
+            <div class="faq-item">
+              <summary role="button" tabindex="0" aria-expanded="false">How does FareLens calculate the Fair-Price Range (Low–High)?</summary>
+              <div class="faq-answer-wrap"><div class="faq-answer-inner"><div class="faq-answer">
                 We compare thousands of historical Indian flights for your exact route, airline, stops, and time of day. The main price shows what you should expect to pay today, while the Low and High range shows the normal cheapest-to-busiest prices on that route so you can spot overpriced tickets right away.
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Why are prices different for Adults, Children, and Infants?</summary>
-              <div class="faq-answer">
+              </div></div></div>
+            </div>
+            <div class="faq-item">
+              <summary role="button" tabindex="0" aria-expanded="false">Why are prices different for Adults, Children, and Infants?</summary>
+              <div class="faq-answer-wrap"><div class="faq-answer-inner"><div class="faq-answer">
                 Following standard airline rules (like IndiGo, Air India, and Emirates), Adults (12+) pay the full fare, Children (2–11) get a 25% discount with their own seat, and lap Infants (&lt;2) pay 10% without a separate seat.
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>What am I paying extra for when a fare is marked "Peak Demand" or Business Class?</summary>
-              <div class="faq-answer">
+              </div></div></div>
+            </div>
+            <div class="faq-item">
+              <summary role="button" tabindex="0" aria-expanded="false">What am I paying extra for when a fare is marked "Peak Demand" or Business Class?</summary>
+              <div class="faq-answer-wrap"><div class="faq-answer-inner"><div class="faq-answer">
                 Higher fares come from four things shown in <strong>What You're Paying For</strong>: Business Class perks (priority check-in, lounge access, 25–35 kg baggage), Full-Service carrier meals, busy morning or evening rush hours, or extra-legroom seat selection.
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>How do I know whether to book now or wait?</summary>
-              <div class="faq-answer">
+              </div></div></div>
+            </div>
+            <div class="faq-item">
+              <summary role="button" tabindex="0" aria-expanded="false">How do I know whether to book now or wait?</summary>
+              <div class="faq-answer-wrap"><div class="faq-answer-inner"><div class="faq-answer">
                 Check the <strong>Verdict</strong> inside the ticket card and the <strong>Flexible 7-Day Fares</strong> strip. If nearby days or afternoon slots are cheaper, you can switch in one click—or sign in and click <strong>Track Alert</strong> to save your target price in your Watchlist.
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Can I book tickets directly on FareLens?</summary>
-              <div class="faq-answer">
+              </div></div></div>
+            </div>
+            <div class="faq-item">
+              <summary role="button" tabindex="0" aria-expanded="false">Can I book tickets directly on FareLens?</summary>
+              <div class="faq-answer-wrap"><div class="faq-answer-inner"><div class="faq-answer">
                 FareLens is a fare guide and price-comparison tool, not a ticket booking site. Use it to check if a price is fair and find the cheapest day, time slot, and airline before you book on your preferred airline or travel app.
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Is my account and Watchlist data safe?</summary>
-              <div class="faq-answer">
+              </div></div></div>
+            </div>
+            <div class="faq-item">
+              <summary role="button" tabindex="0" aria-expanded="false">Is my account and Watchlist data safe?</summary>
+              <div class="faq-answer-wrap"><div class="faq-answer-inner"><div class="faq-answer">
                 Yes. Your account details, saved searches, and price alerts are stored securely in our cloud MySQL database, and your password is always encrypted—never saved as plain text.
-              </div>
-            </details>
+              </div></div></div>
+            </div>
           </div>
         </section>
       </div>
@@ -2057,22 +2341,22 @@ input.inline-select {
 
         <div class="insights-summary-strip">
           <div class="summary-metric">
-            <div class="m-lbl">Routes Analyzed</div>
+            <div class="m-lbl"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>Routes Analyzed</div>
             <div class="m-val tabular" id="eda-clean-records">--</div>
             <div class="m-sub">Historical benchmark dataset (10,462 flights)</div>
           </div>
           <div class="summary-metric">
-            <div class="m-lbl">Average Ticket Fare</div>
+            <div class="m-lbl"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-8"/></svg>Average Ticket Fare</div>
             <div class="m-val tabular" id="eda-mean-fare">--</div>
             <div class="m-sub" id="eda-median-sub">Typical median: --</div>
           </div>
           <div class="summary-metric">
-            <div class="m-lbl">Typical Fare Span</div>
+            <div class="m-lbl"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4M4 7h16m-4 14 4-4-4-4m4 4H4"/></svg>Typical Fare Span</div>
             <div class="m-val tabular" id="eda-range-val" style="font-size:1.25rem;">--</div>
             <div class="m-sub">Economy saver to Business</div>
           </div>
           <div class="summary-metric">
-            <div class="m-lbl">Guide Reliability</div>
+            <div class="m-lbl"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>Guide Reliability</div>
             <div class="m-val tabular" id="eda-acc-val">--</div>
             <div class="m-sub" id="eda-acc-sub">Within ₹1,000 of actual fare</div>
           </div>
@@ -2235,6 +2519,22 @@ input.inline-select {
   </footer>
 
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
+  <div class="insights-tooltip" id="insights-tooltip" role="tooltip"></div>
+
+  <!-- In-App Confirmation Modal -->
+  <div class="modal-backdrop" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-hidden="true">
+    <div class="modal-dialog narrow">
+      <div class="modal-header">
+        <h3 class="modal-title" id="confirm-modal-title">Confirm Removal</h3>
+        <button type="button" class="btn-outline" id="btn-confirm-cancel">Cancel</button>
+      </div>
+      <p id="confirm-modal-msg" style="font-size:0.88rem;color:var(--ink-secondary);line-height:1.55;margin-bottom:20px;">Are you sure you want to remove this item?</p>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn-outline" id="btn-confirm-no">Keep It</button>
+        <button type="button" class="btn-dark" id="btn-confirm-yes" style="background-color:#B91C1C;border-color:#B91C1C;">Remove</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Dedicated Sign In Modal -->
   <div class="modal-backdrop" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title" aria-hidden="true">
@@ -2446,7 +2746,77 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderSkeletonRows(count = 3) {
-    return Array.from({ length: count }, () => '<div class="skeleton-box" style="height:68px;margin-bottom:10px;"></div>').join("");
+    return Array.from({ length: count }, () => `
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-surface);margin-bottom:10px;">
+        <div class="skeleton-box" style="width:46px;height:36px;border-radius:8px;flex-shrink:0;"></div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+          <div class="skeleton-box" style="height:14px;width:48%;"></div>
+          <div class="skeleton-box" style="height:11px;width:32%;"></div>
+        </div>
+        <div class="skeleton-box" style="height:18px;width:72px;"></div>
+      </div>`).join("");
+  }
+
+  function getAirlineBadgeHtml(airline) {
+    const code = carrierCodeMap[airline] || (airline || "--").slice(0, 2).toUpperCase();
+    const clsMap = {
+      "6E": "brand-6e",
+      "AI": "brand-ai",
+      "QP": "brand-qp",
+      "SG": "brand-sg",
+      "IX": "brand-ix",
+      "UK": "brand-uk",
+      "UK-PE": "brand-uk",
+      "I5": "brand-i5",
+    };
+    const cls = clsMap[code] || "";
+    return `<span class="airline-monogram ${cls}">${escapeHtml(code)}</span>`;
+  }
+
+  function confirmAction(message) {
+    return new Promise((resolve) => {
+      const modal = document.getElementById("confirm-modal");
+      const msgEl = document.getElementById("confirm-modal-msg");
+      const yesBtn = document.getElementById("btn-confirm-yes");
+      const noBtn = document.getElementById("btn-confirm-no");
+      const cancelBtn = document.getElementById("btn-confirm-cancel");
+      if (!modal || !yesBtn) {
+        resolve(window.confirm(message));
+        return;
+      }
+      if (msgEl) msgEl.textContent = message;
+      openModal(modal);
+      const cleanup = (result) => {
+        closeModal(modal);
+        yesBtn.removeEventListener("click", onYes);
+        noBtn?.removeEventListener("click", onNo);
+        cancelBtn?.removeEventListener("click", onNo);
+        resolve(result);
+      };
+      const onYes = () => cleanup(true);
+      const onNo = () => cleanup(false);
+      yesBtn.addEventListener("click", onYes);
+      noBtn?.addEventListener("click", onNo);
+      cancelBtn?.addEventListener("click", onNo);
+    });
+  }
+
+  function bindInsightsTooltips(rootEl) {
+    const tip = document.getElementById("insights-tooltip");
+    if (!tip || !rootEl) return;
+    rootEl.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", () => {
+        tip.innerHTML = el.dataset.tip;
+        tip.classList.add("visible");
+      });
+      el.addEventListener("mousemove", (ev) => {
+        tip.style.left = `${Math.min(window.innerWidth - 255, ev.clientX + 14)}px`;
+        tip.style.top = `${Math.max(10, ev.clientY - 48)}px`;
+      });
+      el.addEventListener("mouseleave", () => {
+        tip.classList.remove("visible");
+      });
+    });
   }
 
   function escapeHtml(str) {
@@ -2619,9 +2989,21 @@ document.addEventListener("DOMContentLoaded", () => {
   const tabButtons = document.querySelectorAll(".tab-btn");
   const tabPanels = document.querySelectorAll(".tab-panel");
 
+  function updateNavIndicator() {
+    const bar = document.getElementById("nav-active-bar");
+    const nav = document.querySelector(".topbar-nav");
+    const activeBtn = document.querySelector(".tab-btn.active");
+    if (!bar || !nav || !activeBtn || activeBtn.style.display === "none") return;
+    const navRect = nav.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    bar.style.width = `${btnRect.width}px`;
+    bar.style.transform = `translateX(${btnRect.left - navRect.left}px)`;
+  }
+
   function switchTab(tabId) {
     tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
     tabPanels.forEach((p) => p.classList.toggle("active", p.id === tabId));
+    requestAnimationFrame(updateNavIndicator);
     window.scrollTo({ top: 0, behavior: "instant" });
     if (tabId === "tab-eda") loadEdaAnalytics();
     if (tabId === "tab-history") {
@@ -2632,6 +3014,23 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   tabButtons.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+  window.addEventListener("resize", updateNavIndicator);
+
+  document.querySelectorAll(".faq-item summary").forEach((sum) => {
+    const toggleFaq = () => {
+      const item = sum.closest(".faq-item");
+      if (!item) return;
+      const isOpen = item.classList.toggle("is-open");
+      sum.setAttribute("aria-expanded", String(isOpen));
+    };
+    sum.addEventListener("click", toggleFaq);
+    sum.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleFaq();
+      }
+    });
+  });
 
   // ---- Modals ----
   function resetAuthForms() {
@@ -2809,6 +3208,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (navAdminTab) navAdminTab.style.display = "none";
     }
     updateWatchlistControls();
+    requestAnimationFrame(updateNavIndicator);
   }
 
   function isKeyboardMash(token) {
@@ -3229,6 +3629,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
       skeletonView.style.display = "none";
       resultsWorkspace.style.display = "grid";
+      const ticketPanel = resultsWorkspace.querySelector(".ticket-panel");
+      const rightSections = resultsWorkspace.querySelectorAll(".right-col > div");
+      if (ticketPanel) {
+        ticketPanel.classList.remove("reveal-item");
+        void ticketPanel.offsetWidth;
+        ticketPanel.classList.add("reveal-item");
+      }
+      rightSections.forEach((sec, idx) => {
+        sec.classList.remove("reveal-item", "reveal-delay-1", "reveal-delay-2", "reveal-delay-3", "reveal-delay-4");
+        void sec.offsetWidth;
+        sec.classList.add("reveal-item", `reveal-delay-${Math.min(4, idx + 1)}`);
+      });
 
       const airline = result.flight_details.airline;
       document.getElementById("res-carrier-code").textContent = carrierCodeMap[airline] || airline.slice(0, 2).toUpperCase();
@@ -3299,8 +3711,21 @@ document.addEventListener("DOMContentLoaded", () => {
       const vdGrid = document.getElementById("value-drivers-grid");
       if (vdSec && vdGrid && Array.isArray(result.value_drivers) && result.value_drivers.length) {
         vdSec.style.display = "block";
+        const vdIcon = (title) => {
+          const t = title.toLowerCase();
+          if (t.includes("business") || t.includes("economy") || t.includes("baggage")) {
+            return '<svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>';
+          }
+          if (t.includes("carrier") || t.includes("airline")) {
+            return '<svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>';
+          }
+          if (t.includes("stop") || t.includes("direct")) {
+            return '<svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+          }
+          return '<svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>';
+        };
         vdGrid.innerHTML = result.value_drivers
-          .map((v) => `<div class="value-driver-item"><strong>${escapeHtml(v.title)}</strong><span>${escapeHtml(v.detail)}</span></div>`)
+          .map((v) => `<div class="value-driver-item"><strong>${vdIcon(v.title)}${escapeHtml(v.title)}</strong><span>${escapeHtml(v.detail)}</span></div>`)
           .join("");
       } else if (vdSec) {
         vdSec.style.display = "none";
@@ -3426,7 +3851,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             return `
               <button type="button" class="flight-option-row ${c.is_selected ? "active-option" : ""}" data-carrier="${escapeHtml(c.airline)}" aria-label="Select ${escapeHtml(c.airline)} at ${fareTxt}">
-                <span class="airline-monogram">${escapeHtml(code)}</span>
+                ${getAirlineBadgeHtml(c.airline)}
                 <span class="option-info">
                   <strong>${escapeHtml(c.airline)}</strong>
                   <span>${escapeHtml(itinerarySub)}</span>
@@ -3619,8 +4044,11 @@ document.addEventListener("DOMContentLoaded", () => {
       .map((a) => {
         const pct = Math.max(8, Math.round((a.mean_fare / maxAir) * 100));
         const val = Math.round(a.mean_fare * MODERN_INDEX_MULTIPLIER);
+        const minV = a.min_fare ? Math.round(a.min_fare * MODERN_INDEX_MULTIPLIER) : null;
+        const maxV = a.max_fare ? Math.round(a.max_fare * MODERN_INDEX_MULTIPLIER) : null;
+        const rangeTxt = minV && maxV ? `<br>Range: ₹${minV.toLocaleString("en-IN")} – ₹${maxV.toLocaleString("en-IN")}` : "";
         return `
-          <div class="trend-row" title="${escapeHtml(a.airline)}: Avg ₹${val.toLocaleString("en-IN")} across ${Number(a.count || 0).toLocaleString("en-IN")} benchmark flights">
+          <div class="trend-row" data-tip="<strong>${escapeHtml(a.airline)}</strong><br>Avg Fare: ₹${val.toLocaleString("en-IN")}${rangeTxt}<br>Sample: ${Number(a.count || 0).toLocaleString("en-IN")} flights">
             <div>
               <strong>${escapeHtml(a.airline)}</strong>
               <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%"></div></div>
@@ -3631,45 +4059,42 @@ document.addEventListener("DOMContentLoaded", () => {
       .join("");
 
     const maxStop = Math.max(...eda.stops_stats.map((s) => s.mean_fare), 1);
-    document.getElementById("eda-stops-list").innerHTML = eda.stops_stats
+    document.getElementById("eda-stops-list").innerHTML = `<div class="stops-compare-grid">${eda.stops_stats
       .map((s) => {
         const lbl = s.stops === 0 ? "Non-stop" : (s.stops === 1 ? "1 Stop" : `${s.stops} Stops`);
-        const pct = Math.max(8, Math.round((s.mean_fare / maxStop) * 100));
+        const pct = Math.max(10, Math.round((s.mean_fare / maxStop) * 100));
         const val = Math.round(s.mean_fare * MODERN_INDEX_MULTIPLIER);
         return `
-          <div class="trend-row" title="${escapeHtml(lbl)}: Avg ₹${val.toLocaleString("en-IN")} (${Number(s.count || 0).toLocaleString("en-IN")} flights)">
-            <div>
-              <strong>${escapeHtml(lbl)}</strong>
-              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--sage);"></div></div>
-            </div>
-            <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
+          <div class="stops-compare-card" data-tip="<strong>${escapeHtml(lbl)}</strong><br>Avg Fare: ₹${val.toLocaleString("en-IN")}<br>Sample: ${Number(s.count || 0).toLocaleString("en-IN")} flights">
+            <span style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-secondary);">${escapeHtml(lbl)}</span>
+            <strong class="font-mono tabular" style="font-size:1.18rem;color:var(--navy);">₹${val.toLocaleString("en-IN")}</strong>
+            <span style="font-size:0.72rem;color:var(--ink-muted);">${Number(s.count || 0).toLocaleString("en-IN")} flights</span>
+            <div class="stops-compare-bar"><div style="width:${pct}%"></div></div>
           </div>`;
       })
-      .join("");
+      .join("")}</div>`;
 
     const edaWindowLabels = {
-      "Afternoon (11-17)": "Afternoon (11 AM – 5 PM)",
-      "Morning Rush (07-11)": "Morning Rush (7 AM – 11 AM)",
-      "Evening Peak (17-21)": "Evening Peak (5 PM – 9 PM)",
-      "Early Morning (05-07)": "Early Morning (5 AM – 7 AM)",
-      "Night / Red-Eye (21-05)": "Night / Red-Eye (9 PM – 5 AM)",
+      "Afternoon (11-17)": "Afternoon",
+      "Morning Rush (07-11)": "Morning",
+      "Evening Peak (17-21)": "Evening",
+      "Early Morning (05-07)": "Early AM",
+      "Night / Red-Eye (21-05)": "Night",
     };
     const maxWin = Math.max(...eda.window_stats.map((w) => w.mean_fare), 1);
-    document.getElementById("eda-window-list").innerHTML = eda.window_stats
+    document.getElementById("eda-window-list").innerHTML = `<div class="vbar-chart">${eda.window_stats
       .map((w) => {
-        const pct = Math.max(8, Math.round((w.mean_fare / maxWin) * 100));
+        const pct = Math.max(14, Math.round((w.mean_fare / maxWin) * 100));
         const val = Math.round(w.mean_fare * MODERN_INDEX_MULTIPLIER);
         const lbl = edaWindowLabels[w.window] || w.window;
         return `
-          <div class="trend-row" title="${escapeHtml(lbl)}: Avg ₹${val.toLocaleString("en-IN")} (${Number(w.count || 0).toLocaleString("en-IN")} flights)">
-            <div>
-              <strong>${escapeHtml(lbl)}</strong>
-              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--navy);"></div></div>
-            </div>
-            <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
+          <div class="vbar-col" data-tip="<strong>${escapeHtml(w.window)}</strong><br>Avg Fare: ₹${val.toLocaleString("en-IN")}<br>Sample: ${Number(w.count || 0).toLocaleString("en-IN")} flights">
+            <span class="vbar-val tabular">₹${(val / 1000).toFixed(1)}k</span>
+            <div class="vbar-track"><div class="vbar-fill" style="height:${pct}%"></div></div>
+            <span class="vbar-lbl">${escapeHtml(lbl)}</span>
           </div>`;
       })
-      .join("");
+      .join("")}</div>`;
 
     const driverLabels = {
       Duration: "Flight Duration",
@@ -3686,16 +4111,19 @@ document.addEventListener("DOMContentLoaded", () => {
       .slice(0, 6)
       .map((f) => {
         const pct = Math.max(8, Math.round((f.importance_pct / maxImp) * 100));
+        const lbl = driverLabels[f.feature] || f.feature;
         return `
-          <div class="trend-row" title="${escapeHtml(driverLabels[f.feature] || f.feature)}: ${Number(f.importance_pct).toFixed(1)}% model weight">
+          <div class="trend-row" data-tip="<strong>${escapeHtml(lbl)}</strong><br>Model Weight: ${Number(f.importance_pct).toFixed(1)}%">
             <div>
-              <strong>${escapeHtml(driverLabels[f.feature] || f.feature)}</strong>
+              <strong>${escapeHtml(lbl)}</strong>
               <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;background:var(--navy);"></div></div>
             </div>
             <span class="font-mono tabular" style="font-weight:700;">${Number(f.importance_pct).toFixed(1)}%</span>
           </div>`;
       })
       .join("");
+
+    bindInsightsTooltips(document.getElementById("tab-eda"));
   }
 
   async function loadEdaAnalytics() {
@@ -3850,15 +4278,23 @@ document.addEventListener("DOMContentLoaded", () => {
     const listEl = document.getElementById("alerts-list");
     if (!listEl) return;
     if (!alerts.length) {
-      listEl.innerHTML = '<div class="trip-empty">No price alerts active yet. Search any flight and set a target fare to track drops.</div>';
+      listEl.innerHTML = `
+        <div class="watchlist-empty-card">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><circle cx="19" cy="5" r="2.5" fill="var(--bg-surface)"/>
+          </svg>
+          <strong style="font-size:0.98rem;color:var(--navy);">No price alerts active yet</strong>
+          <span style="font-size:0.82rem;color:var(--ink-secondary);max-width:42ch;">Search any domestic corridor and set a target rupee fare to track price drops here.</span>
+          <button type="button" class="btn-search-main" id="btn-empty-watchlist-search" style="margin-top:4px;">Search Flights to Track a Route</button>
+        </div>`;
+      document.getElementById("btn-empty-watchlist-search")?.addEventListener("click", () => switchTab("tab-estimator"));
       return;
     }
     listEl.innerHTML = alerts
       .map((a) => {
-        const code = carrierCodeMap[a.airline] || a.airline.slice(0, 2).toUpperCase();
         return `
           <div class="trip-row" data-alert-row="${a.id}">
-            <span class="airline-monogram">${escapeHtml(code)}</span>
+            ${getAirlineBadgeHtml(a.airline)}
             <div class="trip-main">
               <div class="trip-route-line">
                 <span class="trip-route">${escapeHtml(a.route)}</span>
@@ -3873,7 +4309,7 @@ document.addEventListener("DOMContentLoaded", () => {
             </div>
             <div class="trip-actions">
               <button type="button" class="btn-table btn-edit-alert" data-id="${a.id}" data-target="${a.target_fare}" data-status="${escapeHtml(a.status)}">Edit</button>
-              <button type="button" class="btn-table danger btn-del-alert" data-id="${a.id}">Remove</button>
+              <button type="button" class="btn-table danger btn-del-alert" data-id="${a.id}"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>Remove</button>
             </div>
           </div>`;
       })
@@ -3888,7 +4324,8 @@ document.addEventListener("DOMContentLoaded", () => {
     listEl.querySelectorAll(".btn-del-alert").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const aid = Number(btn.dataset.id);
-        if (!window.confirm("Remove this price alert from your Watchlist?")) return;
+        const ok = await confirmAction("Remove this price alert from your Watchlist?");
+        if (!ok) return;
         btn.disabled = true;
         try {
           await safeFetchJson(`/api/alerts/${aid}`, { method: "DELETE", headers: authHeaders() });
@@ -3963,7 +4400,7 @@ document.addEventListener("DOMContentLoaded", () => {
           : true;
         return `
           <div class="trip-row" data-hist-row="${h.id}">
-            <span class="airline-monogram">${escapeHtml(code)}</span>
+            ${getAirlineBadgeHtml(h.airline)}
             <div class="trip-main">
               <div class="trip-route-line">
                 <span class="trip-route">${escapeHtml(h.route_path)}</span>
@@ -3983,9 +4420,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 data-airline="${escapeHtml(h.airline)}"
                 data-date="${escapeHtml(h.journey_date)}"
                 data-stops="${escapeHtml(h.total_stops)}"
-                data-dep="${escapeHtml(h.dep_time || "08:30")}">Re-check</button>
-              ${currentUser && canModify ? `<button type="button" class="btn-table btn-edit-hist" data-id="${h.id}" data-note="${escapeHtml(h.notes)}">Note</button>` : ""}
-              ${canModify ? `<button type="button" class="btn-table danger btn-del-hist" data-id="${h.id}">Remove</button>` : ""}
+                data-dep="${escapeHtml(h.dep_time || "08:30")}"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Re-check</button>
+              ${currentUser && canModify ? `<button type="button" class="btn-table btn-edit-hist" data-id="${h.id}" data-note="${escapeHtml(h.notes)}"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Note</button>` : ""}
+              ${canModify ? `<button type="button" class="btn-table danger btn-del-hist" data-id="${h.id}"><svg class="ico-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>Remove</button>` : ""}
             </div>
           </div>`;
       })
@@ -4033,7 +4470,8 @@ document.addEventListener("DOMContentLoaded", () => {
     listEl.querySelectorAll(".btn-del-hist").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const hid = Number(btn.dataset.id);
-        if (!window.confirm("Remove this search from your history?")) return;
+        const ok = await confirmAction("Remove this search from your history?");
+        if (!ok) return;
         if (!currentUser) {
           removeSessionSearchId(hid);
           historyRowsState = historyRowsState.filter((x) => Number(x.id) !== hid);
