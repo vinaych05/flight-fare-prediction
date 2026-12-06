@@ -221,8 +221,15 @@ body {
   padding-top: 40px;
 }
 
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .tab-panel { display: none; }
-.tab-panel.active { display: block; }
+.tab-panel.active {
+  display: block;
+  animation: tabFadeIn 180ms var(--ease) both;
+}
 
 /* ---- Editorial Hero Banner (Deep Horizon Navy + Bespoke Wing Artwork) ---- */
 .hero-band {
@@ -627,6 +634,8 @@ select:focus, input:focus {
 }
 .btn-swap:hover { border-color: var(--accent); color: var(--accent); background-color: var(--accent-tint); }
 .btn-swap:active { transform: scale(0.94); }
+.btn-swap svg { transition: transform 280ms var(--ease); }
+.btn-swap.is-swapped svg { transform: rotate(180deg); }
 
 .btn-search-main {
   display: inline-flex;
@@ -765,27 +774,75 @@ input.inline-select {
   overflow: visible;
 }
 
+.corridors-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
 .corridor-row {
+  position: relative;
+  overflow: hidden;
   width: 100%;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  padding: 20px 10px;
+  min-height: 148px;
+  background-color: var(--navy);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 18px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   cursor: pointer;
   font-family: inherit;
   text-align: left;
-  color: var(--ink);
-  transition: background-color 150ms var(--ease), padding-left 180ms var(--ease), box-shadow 150ms var(--ease);
+  color: #FAF9F5;
+  transition: transform 200ms var(--ease), box-shadow 200ms var(--ease);
 }
-.corridor-row:last-child { border-bottom: 1px solid var(--border); }
 .corridor-row:hover {
-  background-color: var(--bg-muted);
-  padding-left: 16px;
-  box-shadow: 0 4px 12px rgba(13, 35, 58, 0.05);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(13, 35, 58, 0.22);
+}
+.corridor-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  transition: transform 500ms ease-out;
+}
+.corridor-row:hover .corridor-bg-img {
+  transform: scale(1.05);
+}
+.corridor-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(13, 35, 58, 0.42) 0%, rgba(13, 35, 58, 0.88) 100%);
+}
+.corridor-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  gap: 14px;
+}
+.corridor-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(4px);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #FAF9F5;
 }
 .corridor-arrow {
   display: inline-block;
@@ -796,24 +853,28 @@ input.inline-select {
 }
 
 .corridor-route {
-  font-size: 1.02rem;
+  font-size: 1.04rem;
   font-weight: 700;
-  color: var(--ink);
+  color: #FFFFFF;
   letter-spacing: -0.015em;
 }
 
 .corridor-meta {
-  font-size: 0.82rem;
-  color: var(--ink-secondary);
-  margin-top: 4px;
+  font-size: 0.78rem;
+  color: #DCE3EC;
+  margin-top: 3px;
 }
 
 .corridor-action {
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  color: var(--accent);
+  color: #F3A683;
   white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .corridors-list { grid-template-columns: 1fr; }
 }
 
 .editorial-aside {
@@ -892,11 +953,32 @@ input.inline-select {
 }
 
 .ticket-head {
+  position: relative;
+  overflow: hidden;
   padding: 22px 22px 20px;
   background-color: var(--navy);
   color: #FAF7F0;
   border-bottom: 2px dashed rgba(255, 255, 255, 0.22);
 }
+.ticket-head > *:not(.ticket-dest-bg) {
+  position: relative;
+  z-index: 2;
+}
+.ticket-dest-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  filter: blur(2px);
+  transform: scale(1.06);
+  mask-image: linear-gradient(135deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.9) 100%);
+  -webkit-mask-image: linear-gradient(135deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.9) 100%);
+  transition: opacity 420ms ease;
+  pointer-events: none;
+}
+.ticket-dest-bg.loaded { opacity: 0.2; }
 
 .ticket-carrier-row {
   display: flex;
@@ -979,7 +1061,7 @@ input.inline-select {
   background-color: #FFFFFF;
   border: 3px solid var(--accent);
   transform: translate(-50%, -50%);
-  transition: left 220ms var(--ease);
+  transition: left 550ms var(--ease);
 }
 
 .ticket-body {
@@ -1010,9 +1092,26 @@ input.inline-select {
 }
 .tl-duration { font-size: 0.76rem; font-weight: 700; color: var(--navy); white-space: nowrap; }
 .tl-line {
+  position: relative;
   flex: 1;
-  height: 1px;
-  background-color: var(--border-strong);
+  height: 0;
+  border-top: 1.5px dashed var(--border-strong);
+}
+@keyframes planeGlide {
+  0% { left: 4%; opacity: 0.4; }
+  50% { left: 50%; opacity: 1; }
+  100% { left: 90%; opacity: 0.4; }
+}
+.tl-plane-icon {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+  background: var(--bg-surface);
+  padding: 0 2px;
+  animation: planeGlide 3.4s ease-in-out infinite;
 }
 .tl-stops { font-size: 0.74rem; color: var(--accent); font-weight: 700; white-space: nowrap; }
 
@@ -1475,6 +1574,73 @@ input.inline-select {
   border-radius: 12px;
 }
 
+.subtab-hero-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  padding: 28px 28px;
+  margin-bottom: 24px;
+  min-height: 148px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background-color: var(--navy);
+  background-size: cover;
+  background-position: center;
+  color: #FAF9F5;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.subtab-hero-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(13, 35, 58, 0.94) 0%, rgba(13, 35, 58, 0.78) 55%, rgba(13, 35, 58, 0.38) 100%);
+  z-index: 0;
+}
+.subtab-hero-banner > * {
+  position: relative;
+  z-index: 1;
+}
+.subtab-hero-banner .hero-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.65rem, 3vw, 2.2rem);
+  font-weight: 400;
+  color: #FAF9F5;
+  margin-bottom: 6px;
+}
+.subtab-hero-banner .hero-subtitle {
+  font-size: 0.9rem;
+  color: #DCE3EC;
+  max-width: 56ch;
+}
+
+@keyframes barGrowX {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes barGrowY {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.trend-bar-fg {
+  transform-origin: left center;
+  animation: barGrowX 420ms var(--ease) both;
+}
+.vbar-fill {
+  transform-origin: bottom center;
+  animation: barGrowY 440ms var(--ease) both;
+}
+
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 320ms var(--ease), transform 320ms var(--ease);
+}
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 @keyframes revealUp {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1698,7 +1864,7 @@ input.inline-select {
   overflow-y: auto;
   padding: 24px;
   box-shadow: 0 25px 50px -12px rgba(13, 35, 58, 0.28);
-  animation: modalEnter 150ms ease-out both;
+  animation: modalEnter 200ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 .modal-dialog.narrow { max-width: 440px; }
 
@@ -2086,33 +2252,53 @@ input.inline-select {
           <div>
             <span class="section-kicker">Popular Corridors Right Now</span>
             <div class="corridors-list">
-              <button type="button" class="corridor-row corridor-pick" data-src="Banglore" data-dst="Delhi" data-stops="0" data-airline="IndiGo">
-                <div>
-                  <div class="corridor-route">Bangalore (BLR) &rarr; Delhi (DEL)</div>
-                  <div class="corridor-meta">Direct flight &middot; ~2h 45m &middot; IndiGo, Vistara, Air India</div>
+              <button type="button" class="corridor-row corridor-pick scroll-reveal" data-src="Banglore" data-dst="Delhi" data-stops="0" data-airline="IndiGo">
+                <img src="/static/cities/del.jpg" alt="New Delhi India Gate at dusk" loading="lazy" class="corridor-bg-img">
+                <div class="corridor-scrim"></div>
+                <div class="corridor-content">
+                  <span class="corridor-pill">BLR &rarr; DEL &middot; DIRECT</span>
+                  <div>
+                    <div class="corridor-route">Bangalore to Delhi</div>
+                    <div class="corridor-meta">~2h 45m &middot; IndiGo, Vistara, Air India</div>
+                  </div>
+                  <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
                 </div>
-                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
-              <button type="button" class="corridor-row corridor-pick" data-src="Delhi" data-dst="Cochin" data-stops="1" data-airline="Air India">
-                <div>
-                  <div class="corridor-route">Delhi (DEL) &rarr; Cochin (COK)</div>
-                  <div class="corridor-meta">1 Stop via Mumbai &middot; ~6h 45m &middot; Business &amp; Economy tiers</div>
+              <button type="button" class="corridor-row corridor-pick scroll-reveal" data-src="Delhi" data-dst="Cochin" data-stops="1" data-airline="Air India">
+                <img src="/static/cities/cok.jpg" alt="Kochi Kerala backwaters at twilight" loading="lazy" class="corridor-bg-img">
+                <div class="corridor-scrim"></div>
+                <div class="corridor-content">
+                  <span class="corridor-pill">DEL &rarr; COK &middot; 1 STOP</span>
+                  <div>
+                    <div class="corridor-route">Delhi to Cochin</div>
+                    <div class="corridor-meta">~6h 45m via Mumbai &middot; Business &amp; Economy</div>
+                  </div>
+                  <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
                 </div>
-                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
-              <button type="button" class="corridor-row corridor-pick" data-src="Mumbai" data-dst="Hyderabad" data-stops="0" data-airline="SpiceJet">
-                <div>
-                  <div class="corridor-route">Mumbai (BOM) &rarr; Hyderabad (HYD)</div>
-                  <div class="corridor-meta">Direct shuttle corridor &middot; ~1h 25m &middot; High daily frequency</div>
+              <button type="button" class="corridor-row corridor-pick scroll-reveal" data-src="Mumbai" data-dst="Hyderabad" data-stops="0" data-airline="SpiceJet">
+                <img src="/static/cities/hyd.jpg" alt="Hyderabad Charminar at dusk" loading="lazy" class="corridor-bg-img">
+                <div class="corridor-scrim"></div>
+                <div class="corridor-content">
+                  <span class="corridor-pill">BOM &rarr; HYD &middot; DIRECT</span>
+                  <div>
+                    <div class="corridor-route">Mumbai to Hyderabad</div>
+                    <div class="corridor-meta">~1h 25m &middot; High daily shuttle frequency</div>
+                  </div>
+                  <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
                 </div>
-                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
-              <button type="button" class="corridor-row corridor-pick" data-src="Kolkata" data-dst="Banglore" data-stops="1" data-airline="Vistara">
-                <div>
-                  <div class="corridor-route">Kolkata (CCU) &rarr; Bangalore (BLR)</div>
-                  <div class="corridor-meta">Connecting &amp; Non-stop options &middot; ~2h 35m – 6h 05m</div>
+              <button type="button" class="corridor-row corridor-pick scroll-reveal" data-src="Kolkata" data-dst="Banglore" data-stops="1" data-airline="Vistara">
+                <img src="/static/cities/blr.jpg" alt="Bangalore skyline at dusk" loading="lazy" class="corridor-bg-img">
+                <div class="corridor-scrim"></div>
+                <div class="corridor-content">
+                  <span class="corridor-pill">CCU &rarr; BLR &middot; CONNECTING</span>
+                  <div>
+                    <div class="corridor-route">Kolkata to Bangalore</div>
+                    <div class="corridor-meta">~2h 35m – 6h 05m &middot; Direct &amp; 1-stop</div>
+                  </div>
+                  <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
                 </div>
-                <span class="corridor-action">Check fares <span class="corridor-arrow">&rarr;</span></span>
               </button>
             </div>
           </div>
@@ -2167,6 +2353,7 @@ input.inline-select {
           <!-- Left Boarding Pass Ticket Estimate -->
           <aside class="ticket-panel">
             <div class="ticket-head">
+              <div class="ticket-dest-bg" id="ticket-dest-bg"></div>
               <div class="ticket-carrier-row">
                 <span class="carrier-badge">
                   <span class="carrier-code-chip" id="res-carrier-code">6E</span>
@@ -2210,7 +2397,9 @@ input.inline-select {
                 </div>
                 <div class="tl-track">
                   <span class="tl-duration tabular" id="tl-duration">~2h 50m</span>
-                  <div class="tl-line" aria-hidden="true"></div>
+                  <div class="tl-line" aria-hidden="true">
+                    <svg class="tl-plane-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
+                  </div>
                   <span class="tl-stops" id="tl-mid-label">Non-stop</span>
                 </div>
               </div>
@@ -2335,7 +2524,7 @@ input.inline-select {
     <!-- ==================== TAB 2: PRICE INSIGHTS ==================== -->
     <section class="tab-panel" id="tab-eda">
       <div class="page-shell page-shell-padded">
-        <div class="hero-header">
+        <div class="subtab-hero-banner" style="background-image:url('/static/hero-horizon.jpg');">
           <h1 class="hero-title">Domestic fare trends at a glance.</h1>
           <p class="hero-subtitle">How airline choice, layovers, and departure windows shape ticket prices across Indian domestic routes.</p>
         </div>
@@ -2417,7 +2606,7 @@ input.inline-select {
     <!-- ==================== TAB 3: WATCHLIST & HISTORY ==================== -->
     <section class="tab-panel" id="tab-history">
       <div class="page-shell page-shell-padded">
-        <div class="hero-header">
+        <div class="subtab-hero-banner" style="background-image:url('/static/cities/bom.jpg');">
           <h1 class="hero-title">Your trips and fare watchlist.</h1>
           <p class="hero-subtitle">Review your recent route checks, attach trip notes, or monitor target airfares.</p>
         </div>
@@ -2527,7 +2716,6 @@ input.inline-select {
     <div class="modal-dialog narrow">
       <div class="modal-header">
         <h3 class="modal-title" id="confirm-modal-title">Confirm Removal</h3>
-        <button type="button" class="btn-outline" id="btn-confirm-cancel">Cancel</button>
       </div>
       <p id="confirm-modal-msg" style="font-size:0.88rem;color:var(--ink-secondary);line-height:1.55;margin-bottom:20px;">Are you sure you want to remove this item?</p>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
@@ -3449,6 +3637,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     sourceSelect.value = curDst;
     destinationSelect.value = curSrc;
+    btnSwapCities.classList.toggle("is-swapped");
     prevSource = sourceSelect.value;
     prevDest = destinationSelect.value;
     syncPlaceholderStyling();
@@ -3654,15 +3843,55 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("res-date-sub").textContent = result.flight_details.date;
       }
 
+      const CITY_PHOTO_MAP = {
+        DEL: "/static/cities/del.jpg",
+        BOM: "/static/cities/bom.jpg",
+        BLR: "/static/cities/blr.jpg",
+        HYD: "/static/cities/hyd.jpg",
+        COK: "/static/cities/cok.jpg",
+        CCU: "/static/cities/ccu.jpg",
+        MAA: "/static/cities/cok.jpg",
+      };
+      const destBgEl = document.getElementById("ticket-dest-bg");
+      const dstCodeForBg = airportCodes[payload.destination] || payload.destination;
+      if (destBgEl) {
+        const bgUrl = CITY_PHOTO_MAP[dstCodeForBg] || "/static/hero-horizon.jpg";
+        destBgEl.classList.remove("loaded");
+        destBgEl.style.backgroundImage = `url('${bgUrl}')`;
+        requestAnimationFrame(() => destBgEl.classList.add("loaded"));
+      }
+
       const fare = result.predicted_fare;
-      document.getElementById("res-price-figure").textContent = `₹${Math.round(fare).toLocaleString("en-IN")}`;
+      const priceEl = document.getElementById("res-price-figure");
+      const targetInt = Math.round(fare);
+      const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduceMotion) {
+        priceEl.textContent = `₹${targetInt.toLocaleString("en-IN")}`;
+      } else {
+        const startTime = performance.now();
+        const duration = 500;
+        const step = (now) => {
+          const progress = Math.min(1, (now - startTime) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const curVal = Math.round(targetInt * eased);
+          priceEl.textContent = `₹${curVal.toLocaleString("en-IN")}`;
+          if (progress < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }
 
       const lowNum = result.fare_range.band_low_num;
       const highNum = result.fare_range.band_high_num;
       document.getElementById("gauge-low").textContent = result.fare_range.low;
       document.getElementById("gauge-high").textContent = result.fare_range.high;
       const pctPos = Math.min(92, Math.max(8, Math.round(((fare - lowNum) / Math.max(1, highNum - lowNum)) * 100)));
-      document.getElementById("gauge-marker").style.left = `${pctPos}%`;
+      const markerEl = document.getElementById("gauge-marker");
+      if (markerEl) {
+        markerEl.style.left = "8%";
+        requestAnimationFrame(() => {
+          markerEl.style.left = `${pctPos}%`;
+        });
+      }
 
       const guidanceEl = document.getElementById("res-guidance-text");
       if (pctPos <= 35) {
@@ -4042,7 +4271,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const shownAirlines = mainAirlines.length ? mainAirlines : eda.airline_stats.slice(0, 8);
     const maxAir = Math.max(...shownAirlines.map((a) => a.mean_fare), 1);
     document.getElementById("eda-airline-list").innerHTML = shownAirlines
-      .map((a) => {
+      .map((a, idx) => {
         const pct = Math.max(8, Math.round((a.mean_fare / maxAir) * 100));
         const val = Math.round(a.mean_fare * MODERN_INDEX_MULTIPLIER);
         const minV = a.min_fare ? Math.round(a.min_fare * MODERN_INDEX_MULTIPLIER) : null;
@@ -4052,7 +4281,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <div class="trend-row" data-tip="<strong>${escapeHtml(a.airline)}</strong><br>Avg Fare: ₹${val.toLocaleString("en-IN")}${rangeTxt}<br>Sample: ${Number(a.count || 0).toLocaleString("en-IN")} flights">
             <div>
               <strong>${escapeHtml(a.airline)}</strong>
-              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%"></div></div>
+              <div class="trend-bar-bg"><div class="trend-bar-fg" style="width:${pct}%;animation-delay:${idx * 60}ms;"></div></div>
             </div>
             <span class="font-mono tabular" style="font-weight:700;">₹${val.toLocaleString("en-IN")}</span>
           </div>`;
@@ -4084,14 +4313,14 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     const maxWin = Math.max(...eda.window_stats.map((w) => w.mean_fare), 1);
     document.getElementById("eda-window-list").innerHTML = `<div class="vbar-chart">${eda.window_stats
-      .map((w) => {
+      .map((w, idx) => {
         const pct = Math.max(14, Math.round((w.mean_fare / maxWin) * 100));
         const val = Math.round(w.mean_fare * MODERN_INDEX_MULTIPLIER);
         const lbl = edaWindowLabels[w.window] || w.window;
         return `
           <div class="vbar-col" data-tip="<strong>${escapeHtml(w.window)}</strong><br>Avg Fare: ₹${val.toLocaleString("en-IN")}<br>Sample: ${Number(w.count || 0).toLocaleString("en-IN")} flights">
             <span class="vbar-val tabular">₹${(val / 1000).toFixed(1)}k</span>
-            <div class="vbar-track"><div class="vbar-fill" style="height:${pct}%"></div></div>
+            <div class="vbar-track"><div class="vbar-fill" style="height:${pct}%;animation-delay:${idx * 60}ms;"></div></div>
             <span class="vbar-lbl">${escapeHtml(lbl)}</span>
           </div>`;
       })
@@ -4711,9 +4940,34 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  function observeScrollReveals() {
+    const targets = document.querySelectorAll(".scroll-reveal, .aside-point, .faq-item");
+    if (!("IntersectionObserver" in window)) {
+      targets.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry, i) => {
+          if (entry.isIntersecting) {
+            entry.target.style.transitionDelay = `${(i % 6) * 50}ms`;
+            entry.target.classList.add("is-visible");
+            obs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08 }
+    );
+    targets.forEach((el) => {
+      el.classList.add("scroll-reveal");
+      obs.observe(el);
+    });
+  }
+
   // ---- Boot ----
   (async function init() {
     syncPlaceholderStyling();
+    observeScrollReveals();
     await verifySession();
     await loadCatalog();
   })();
