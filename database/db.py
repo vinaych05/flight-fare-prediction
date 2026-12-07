@@ -481,6 +481,9 @@ HISTORICAL_CARRIERS = {
     "Trujet",
     "Multiple carriers",
     "Multiple carriers Premium economy",
+    "Air Asia",
+    "Vistara",
+    "Vistara Premium economy",
 }
 
 

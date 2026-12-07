@@ -128,10 +128,7 @@ STANDARD_COMPARE_AIRLINES = [
     "Air India Express",
     "Akasa Air",
     "SpiceJet",
-    "Air Asia",
     "Air India",
-    "Vistara",
-    "Vistara Premium economy",
 ]
 
 MODEL_AIRLINE_PROXY = {
