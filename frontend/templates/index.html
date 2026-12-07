@@ -1111,6 +1111,7 @@ input.inline-select {
   color: var(--accent);
   background: var(--bg-surface);
   padding: 0 2px;
+  transform: rotate(90deg);
   animation: planeGlide 3.4s ease-in-out infinite;
 }
 .tl-stops { font-size: 0.74rem; color: var(--accent); font-weight: 700; white-space: nowrap; }
@@ -3569,13 +3570,13 @@ document.addEventListener("DOMContentLoaded", () => {
           opt.value = a.airline_name;
           opt.textContent = a.carrier_code ? `${a.airline_name} (${a.carrier_code})` : a.airline_name;
           airlineSelect.appendChild(opt);
-        }
 
-        if (filterAirlineSelect) {
-          const opt2 = document.createElement("option");
-          opt2.value = a.airline_name;
-          opt2.textContent = a.airline_name;
-          filterAirlineSelect.appendChild(opt2);
+          if (filterAirlineSelect) {
+            const opt2 = document.createElement("option");
+            opt2.value = a.airline_name;
+            opt2.textContent = a.airline_name;
+            filterAirlineSelect.appendChild(opt2);
+          }
         }
       });
       if (currentAirline && Array.from(airlineSelect.options).some((o) => o.value === currentAirline)) {
