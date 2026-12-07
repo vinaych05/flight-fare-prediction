@@ -581,16 +581,22 @@ select, input[type="date"], input[type="time"], input[type="text"], input[type="
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
-select {
-  appearance: none;
-  -webkit-appearance: none;
+select,
+.pax-pill select,
+select.inline-select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
   padding-right: 30px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235B6472' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
-  line-height: 42px;
   cursor: pointer;
 }
+select {
+  line-height: 42px;
+}
+select::-ms-expand { display: none; }
 
 input[type="checkbox"] {
   accent-color: var(--accent);
@@ -598,7 +604,6 @@ input[type="checkbox"] {
   height: 16px;
   border-radius: 4px;
   cursor: pointer;
-}
 }
 
 select.is-placeholder,
@@ -682,7 +687,7 @@ input.inline-select {
   max-width: 172px;
   height: 36px;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 28px 0 10px;
   font-size: 0.8rem;
   font-weight: 600;
   line-height: 34px;
@@ -692,6 +697,7 @@ input.inline-select {
 }
 
 input.inline-select {
+  padding: 0 10px;
   line-height: 1.3;
 }
 
@@ -1536,6 +1542,8 @@ input.inline-select {
 
 .insights-tooltip {
   position: fixed;
+  top: -9999px;
+  left: -9999px;
   z-index: 250;
   pointer-events: none;
   background: var(--navy);
@@ -2901,7 +2909,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ---- Helpers ----
-  async function safeFetchJson(url, options = {}, timeoutMs = 10000) {
+  async function safeFetchJson(url, options = {}, timeoutMs = 15000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let resp;
@@ -2994,15 +3002,24 @@ document.addEventListener("DOMContentLoaded", () => {
   function bindInsightsTooltips(rootEl) {
     const tip = document.getElementById("insights-tooltip");
     if (!tip || !rootEl) return;
+    const placeTooltip = (ev) => {
+      if (!ev || typeof ev.clientX !== "number") return;
+      const tipW = tip.offsetWidth || 220;
+      const tipH = tip.offsetHeight || 54;
+      const left = Math.max(8, Math.min(window.innerWidth - tipW - 12, ev.clientX + 14));
+      const top = Math.max(8, Math.min(window.innerHeight - tipH - 8, ev.clientY - tipH - 10));
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+    };
     rootEl.querySelectorAll("[data-tip]").forEach((el) => {
-      el.addEventListener("mouseenter", () => {
+      if (el.dataset.tipBound === "1") return;
+      el.dataset.tipBound = "1";
+      el.addEventListener("mouseenter", (ev) => {
         tip.innerHTML = el.dataset.tip;
+        placeTooltip(ev);
         tip.classList.add("visible");
       });
-      el.addEventListener("mousemove", (ev) => {
-        tip.style.left = `${Math.min(window.innerWidth - 255, ev.clientX + 14)}px`;
-        tip.style.top = `${Math.max(10, ev.clientY - 48)}px`;
-      });
+      el.addEventListener("mousemove", placeTooltip);
       el.addEventListener("mouseleave", () => {
         tip.classList.remove("visible");
       });
@@ -3191,6 +3208,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function switchTab(tabId) {
+    document.getElementById("insights-tooltip")?.classList.remove("visible");
     tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
     tabPanels.forEach((p) => p.classList.toggle("active", p.id === tabId));
     requestAnimationFrame(updateNavIndicator);
@@ -3851,7 +3869,7 @@ document.addEventListener("DOMContentLoaded", () => {
         HYD: "/static/cities/hyd.jpg",
         COK: "/static/cities/cok.jpg",
         CCU: "/static/cities/ccu.jpg",
-        MAA: "/static/cities/cok.jpg",
+        MAA: "/static/cities/maa.jpg",
       };
       const destBgEl = document.getElementById("ticket-dest-bg");
       const dstCodeForBg = airportCodes[payload.destination] || payload.destination;
@@ -4386,12 +4404,18 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         const { eda } = await safeFetchJson("/api/analytics");
         cachedEda = eda;
-      } catch (err) {
-        ["eda-airline-list", "eda-stops-list", "eda-window-list", "eda-drivers-list"].forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) el.innerHTML = `<div class="trip-empty">Unable to load insights. <button type="button" class="btn-link-inline" onclick="document.querySelector('[data-tab=tab-eda]').click()">Retry</button></div>`;
-        });
-        return;
+      } catch (firstErr) {
+        try {
+          await new Promise((r) => setTimeout(r, 250));
+          const { eda } = await safeFetchJson("/api/analytics");
+          cachedEda = eda;
+        } catch (err) {
+          ["eda-airline-list", "eda-stops-list", "eda-window-list", "eda-drivers-list"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = `<div class="trip-empty">Unable to load insights. <button type="button" class="btn-link-inline" onclick="document.querySelector('[data-tab=tab-eda]').click()">Retry</button></div>`;
+          });
+          return;
+        }
       }
     }
     renderEdaContent(cachedEda);
@@ -4956,6 +4980,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function observeScrollReveals() {
     const targets = document.querySelectorAll(".scroll-reveal, .aside-point, .faq-item");
+    const revealVisibleInViewport = () => {
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      targets.forEach((el) => {
+        if (!el.classList.contains("is-visible")) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= vh + 80) el.classList.add("is-visible");
+        }
+      });
+    };
     if (!("IntersectionObserver" in window)) {
       targets.forEach((el) => el.classList.add("is-visible"));
       return;
@@ -4963,19 +4996,21 @@ document.addEventListener("DOMContentLoaded", () => {
     const obs = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry, i) => {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || entry.boundingClientRect.top <= (window.innerHeight || 800) + 80) {
             entry.target.style.transitionDelay = `${(i % 6) * 50}ms`;
             entry.target.classList.add("is-visible");
             obs.unobserve(entry.target);
           }
         });
       },
-      { threshold: 0.08 }
+      { threshold: 0.01, rootMargin: "0px 0px 80px 0px" }
     );
     targets.forEach((el) => {
       el.classList.add("scroll-reveal");
       obs.observe(el);
     });
+    revealVisibleInViewport();
+    window.addEventListener("scroll", revealVisibleInViewport, { passive: true });
   }
 
   // ---- Boot ----
