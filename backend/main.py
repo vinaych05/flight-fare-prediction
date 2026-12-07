@@ -641,7 +641,10 @@ def get_metrics():
 
 @app.get("/api/db-status")
 def get_db_info():
-    return get_database_status()
+    return JSONResponse(
+        content=get_database_status(),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
 
 
 @app.get("/health")

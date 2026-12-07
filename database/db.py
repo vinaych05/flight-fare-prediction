@@ -982,12 +982,25 @@ def get_database_status() -> Dict[str, Any]:
                 cur.execute(f"SELECT COUNT(*) AS cnt FROM `{tbl}`")
                 counts[tbl] = int(cur.fetchone()["cnt"])
 
+    recent = [
+        {
+            "id": p["id"],
+            "corridor": f"{p['source_code']} → {p['dest_code']}",
+            "airline": p["airline"],
+            "journey_date": p["journey_date"],
+            "predicted_fare": p["predicted_fare"],
+            "created_at": p["created_at"],
+        }
+        for p in fetch_predictions(limit=5)
+    ]
+
     return {
         "database_engine": active_db_type,
         "database_name": MYSQL_DB,
         "normalization": "MySQL 8.0 3NF Relational Schema (6 Normalized Tables + Foreign Keys + Indexes)",
         "total_logged_predictions": counts["flight_predictions"],
         "table_counts": counts,
+        "recent_predictions": recent,
         "live_route_summary": get_live_route_summary(),
         "schema_tables": [
             {
