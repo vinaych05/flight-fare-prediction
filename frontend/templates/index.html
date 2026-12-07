@@ -3809,7 +3809,7 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "POST",
         headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ ...payload, save_history: saveHistory }),
-      });
+      }, 28000);
       const result = bundle.prediction;
       const dData = bundle.dates || null;
       const wData = bundle.windows || null;
