@@ -4251,7 +4251,16 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ---- Tab 2: Price Insights ----
-  const HISTORICAL_ONLY_EDA = new Set(["Jet Airways", "Jet Airways Business", "GoAir", "Trujet", "Multiple carriers", "Multiple carriers Premium economy"]);
+  const HISTORICAL_ONLY_EDA = new Set([
+    "Jet Airways",
+    "Jet Airways Business",
+    "GoAir",
+    "Trujet",
+    "Multiple carriers",
+    "Multiple carriers Premium economy",
+    "Vistara",
+    "Vistara Premium economy",
+  ]);
 
   function renderEdaContent(eda) {
     document.getElementById("eda-clean-records").textContent = eda.clean_records.toLocaleString("en-IN");
@@ -4266,7 +4275,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const scopeVal = document.getElementById("eda-carrier-scope")?.value || "active";
     let mainAirlines = eda.airline_stats.filter((a) => (a.count || 0) >= 50);
     if (scopeVal === "active") {
-      const activeOnly = mainAirlines.filter((a) => !HISTORICAL_ONLY_EDA.has(a.airline));
+      const activeOnly = mainAirlines
+        .filter((a) => !HISTORICAL_ONLY_EDA.has(a.airline))
+        .map((a) => (a.airline === "Air Asia" ? { ...a, airline: "Air India Express (ex-AirAsia)" } : a));
       if (activeOnly.length) mainAirlines = activeOnly;
     }
     const shownAirlines = mainAirlines.length ? mainAirlines : eda.airline_stats.slice(0, 8);
@@ -4295,11 +4306,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const lbl = s.stops === 0 ? "Non-stop" : (s.stops === 1 ? "1 Stop" : `${s.stops} Stops`);
         const pct = Math.max(10, Math.round((s.mean_fare / maxStop) * 100));
         const val = Math.round(s.mean_fare * MODERN_INDEX_MULTIPLIER);
+        const cntNum = Number(s.count || 0);
+        const cntLabel = cntNum === 1 ? "1 flight" : `${cntNum.toLocaleString("en-IN")} flights`;
         return `
-          <div class="stops-compare-card" data-tip="<strong>${escapeHtml(lbl)}</strong><br>Avg Fare: ₹${val.toLocaleString("en-IN")}<br>Sample: ${Number(s.count || 0).toLocaleString("en-IN")} flights">
+          <div class="stops-compare-card" data-tip="<strong>${escapeHtml(lbl)}</strong><br>Avg Fare: ₹${val.toLocaleString("en-IN")}<br>Sample: ${cntLabel}">
             <span style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-secondary);">${escapeHtml(lbl)}</span>
             <strong class="font-mono tabular" style="font-size:1.18rem;color:var(--navy);">₹${val.toLocaleString("en-IN")}</strong>
-            <span style="font-size:0.72rem;color:var(--ink-muted);">${Number(s.count || 0).toLocaleString("en-IN")} flights</span>
+            <span style="font-size:0.72rem;color:var(--ink-muted);">${cntLabel}</span>
             <div class="stops-compare-bar"><div style="width:${pct}%"></div></div>
           </div>`;
       })
